@@ -1,48 +1,104 @@
-name: Build Android APK
+name: Build Android App
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "android 版本号（留空用 package.json）"
+        required: false
+        type: string
+      release:
+        description: "发布到 Releases（android-v版本号标签）"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
-  workflow_dispatch:
+    paths:
+      - "src-tauri/**"
+      - "public/**"
+      - ".github/workflows/build-android.yml"
+
+permissions:
+  contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
       - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install dependencies
-        run: npm install
-      - name: Sync Capacitor
-        run: npx cap sync android
-      - name: Make gradlew executable
-        run: chmod +x android/gradlew
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK and platform
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Restore app icon
+        run: base64 -d src-tauri/icon.png.b64 > src-tauri/icon.png
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+      - name: Stamp platform version
+        run: |
+          VERSION="${{ inputs.version }}"
+          [ -z "$VERSION" ] && VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          sed -i "s/const APP_VERSION = '[^']*'/const APP_VERSION = '$VERSION'/" public/index.html
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version='$VERSION';fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')"
+          echo "stamped version $VERSION"
+      - name: Init Android project
+        run: |
+          tauri android init --ci
+          tauri icon src-tauri/icon.png
+          # 固定签名：注入固定 keystore（所有版本同签名，可覆盖安装升级）
+          base64 -d android/keystore.b64 > src-tauri/gen/android/release.jks
+          cat >> src-tauri/gen/android/app/build.gradle.kts <<'EOF'
+
+          android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("../release.jks")
+                      storePassword = "mtmusic2024"
+                      keyAlias = "mtmusic"
+                      keyPassword = "mtmusic2024"
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
+          }
+          EOF
+          grep -n signingConfig src-tauri/gen/android/app/build.gradle.kts
+      - name: Stamp Android version
+        run: |
+          GRADLE=src-tauri/gen/android/app/build.gradle.kts
+          CODE=$(echo "$VERSION" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
+          sed -i "s/versionCode = .*/versionCode = $CODE/" $GRADLE
+          sed -i "s/versionName \".*\"/versionName \"$VERSION\"/" $GRADLE
+          grep -nE 'version(Code|Name)' $GRADLE
       - name: Build APK
-        run: cd android && ./gradlew assembleDebug
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk MT-MUSIC-Android.apk
+        run: tauri android build --apk --target aarch64
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MT-MUSIC-Android
-          path: MT-MUSIC-Android.apk
-      - name: Get version
-        id: version
-        run: echo "version=$(node -p \"require('./package.json').version\")" >> $GITHUB_OUTPUT
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.version.outputs.version }}-android
-          name: MT-MUSIC Android v${{ steps.version.outputs.version }}
-          files: MT-MUSIC-Android.apk
-          fail_on_unmatched_files: false
+          name: MT-Music-Android
+          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          if-no-files-found: error
+      - name: Publish release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -1)
+          cp "$APK" "MT-Music-$VERSION.apk"
+          gh release create "android-v$VERSION" "MT-Music-$VERSION.apk" --title "MT Music Android v$VERSION" --notes "MT Music v$VERSION Android apk + Windows exe，固定签名可覆盖更新，App 内自动检查更新。" || gh release upload "android-v$VERSION" "MT-Music-$VERSION.apk" --clobber

@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,71 +34,124 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK and platform
+      - name: Install NDK
         run: |
-          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0"
+      - name: Set NDK env
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
       - name: Restore app icon
         run: base64 -d src-tauri/icon.png.b64 > src-tauri/icon.png
       - name: Install Tauri CLI
         run: npm install -g @tauri-apps/cli@^2
-      - name: Stamp platform version
-        run: |
-          VERSION="${{ inputs.version }}"
-          [ -z "$VERSION" ] && VERSION=$(node -p "require('./package.json').version")
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          sed -i "s/const APP_VERSION = '[^']*'/const APP_VERSION = '$VERSION'/" public/index.html
-          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version='$VERSION';fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')"
-          echo "stamped version $VERSION"
+      - name: Generate icons
+        run: tauri icon src-tauri/icon.png
       - name: Init Android project
+        run: tauri android init
+      - name: Patch Android system bars (edge-to-edge insets, dark icons)
         run: |
-          tauri android init --ci
-          tauri icon src-tauri/icon.png
-          # 固定签名：注入固定 keystore（所有版本同签名，可覆盖安装升级）
-          base64 -d android/keystore.b64 > src-tauri/gen/android/release.jks
-          cat >> src-tauri/gen/android/app/build.gradle.kts <<'EOF'
+          find src-tauri/gen/android/app/src/main/res -name themes.xml -exec sed -i 's/Theme.Material3.DayNight.NoActionBar/Theme.Material3.Dark.NoActionBar/g' {} +
+          MAIN=$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt | head -1)
+          PKG=$(head -1 "$MAIN" | sed 's/^package //')
+          {
+            echo "package $PKG"
+            cat <<'KOTLIN'
+          import android.graphics.Color
+          import android.os.Build
+          import android.os.Bundle
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebView
+          import androidx.activity.enableEdgeToEdge
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
 
-          android {
-              signingConfigs {
-                  create("release") {
-                      storeFile = file("../release.jks")
-                      storePassword = "mtmusic2024"
-                      keyAlias = "mtmusic"
-                      keyPassword = "mtmusic2024"
-                  }
+          class MainActivity : TauriActivity() {
+            @Volatile private var insetsJs = ""
+            private var webViewRef: WebView? = null
+
+            override fun onCreate(savedInstanceState: Bundle?) {
+              enableEdgeToEdge()
+              super.onCreate(savedInstanceState)
+              window.decorView.setBackgroundColor(Color.parseColor("#141014"))
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
               }
-              buildTypes {
-                  getByName("release") {
-                      signingConfig = signingConfigs.getByName("release")
-                  }
+              WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
               }
+            }
+
+            override fun onWebViewCreate(webView: WebView) {
+              webViewRef = webView
+              webView.setBackgroundColor(Color.parseColor("#141014"))
+              ViewCompat.setOnApplyWindowInsetsListener(webView) { _, windowInsets ->
+                val bars = windowInsets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                val density = resources.displayMetrics.density
+                val top = bars.top / density
+                val bottom = bars.bottom / density
+                insetsJs = "document.documentElement.style.setProperty('--sat','" + top + "px');" +
+                  "document.documentElement.style.setProperty('--sab','" + bottom + "px');"
+                webView.evaluateJavascript("(function(){try{" + insetsJs + "}catch(e){}})()", null)
+                windowInsets
+              }
+              webView.addJavascriptInterface(InsetsBridge(), "MTInsets")
+              ViewCompat.requestApplyInsets(webView)
+            }
+
+            inner class InsetsBridge {
+              @JavascriptInterface
+              fun apply() {
+                val wv = webViewRef ?: return
+                wv.post {
+                  wv.evaluateJavascript("(function(){try{" + insetsJs + "}catch(e){}})()", null)
+                }
+              }
+            }
           }
-          EOF
-          grep -n signingConfig src-tauri/gen/android/app/build.gradle.kts
-      - name: Stamp Android version
-        run: |
-          GRADLE=src-tauri/gen/android/app/build.gradle.kts
-          CODE=$(echo "$VERSION" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
-          sed -i "s/versionCode = .*/versionCode = $CODE/" $GRADLE
-          sed -i "s/versionName \".*\"/versionName \"$VERSION\"/" $GRADLE
-          grep -nE 'version(Code|Name)' $GRADLE
+          KOTLIN
+          } > /tmp/MainActivity.kt && cp /tmp/MainActivity.kt "$MAIN"
+      - name: Stamp platform version
+        if: inputs.version
+        run: sed -i "s/const APP_VERSION = '[^']*'/const APP_VERSION = '${{ inputs.version }}'/" public/index.html
       - name: Build APK
-        run: tauri android build --apk --target aarch64
+        run: |
+          for i in 1 2 3; do
+            tauri android build --apk --target aarch64 && break
+            echo "Build attempt $i failed, retrying in 60s..."
+            sleep 60
+            [ "$i" = "3" ] && exit 1
+          done
+      - name: Sign APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          base64 -d src-tauri/keystore.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "pass:$KEYSTORE_PASSWORD" -out /tmp/mt-release.keystore
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release-unsigned.apk' | head -1)
+          echo "Unsigned: $UNSIGNED"
+          VERSION="${{ inputs.version }}"; [ -z "$VERSION" ] && VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)
+          "$APKSIGNER" sign --ks /tmp/mt-release.keystore --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias mtmusic --key-pass "pass:$KEYSTORE_PASSWORD" --out "MT-Music-$VERSION.apk" "$UNSIGNED"
+          "$APKSIGNER" verify --print-certs "MT-Music-$VERSION.apk" | head -3
+          ls -lh "MT-Music-$VERSION.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MT-Music-Android
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          path: MT-Music-*.apk
           if-no-files-found: error
       - name: Publish release
         if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -1)
-          cp "$APK" "MT-Music-$VERSION.apk"
-          gh release create "android-v$VERSION" "MT-Music-$VERSION.apk" --title "MT Music Android v$VERSION" --notes "MT Music v$VERSION Android apk + Windows exe，固定签名可覆盖更新，App 内自动检查更新。" || gh release upload "android-v$VERSION" "MT-Music-$VERSION.apk" --clobber
+          gh release create "android-v$VERSION" "MT-Music-$VERSION.apk" --title "MT Music Android v$VERSION" --notes "MT Music v$VERSION Android APK（固定签名，可覆盖更新）。Windows exe 见 Actions 的 Build Windows App 产物。" || gh release upload "android-v$VERSION" "MT-Music-$VERSION.apk" --clobber

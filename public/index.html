@@ -508,7 +508,7 @@ html.android.app-hidden .wc,html.android.app-hidden #bg,html.android.app-hidden 
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC<br>版本：0.2.6
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.2.6
       </div>
       <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.2.6</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
@@ -1039,7 +1039,7 @@ $('searchCancel').onclick = () => showPage('home');
 let listBackPage = 'mine';
 $('listBack').onclick = () => showPage(listBackPage || 'mine');
 
-// 背景 = 当前封面 800px 图源 + CSS 居中模糊（0.2.5 真机认可；不用 canvas filter，iOS WebKit 不支持）
+// 背景 = 当前封面 160px 图源 + CSS 居中模糊（Android 固定 160px；不用 canvas filter）
 // 两层叠放：#bg 永远放已落位的当前背景，#bg2 只做交叉淡入（新图淡入并轻微放大落位）
 const bgEl = $('bg'), bgEl2 = $('bg2');
 let bgSeq = 0, lastBgCover = '', bgAnim = null;

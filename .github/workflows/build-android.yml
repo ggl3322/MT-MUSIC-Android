@@ -119,6 +119,9 @@ jobs:
           }
           KOTLIN
           } > /tmp/MainActivity.kt && cp /tmp/MainActivity.kt "$MAIN"
+      # 原生媒体播放器注入：前台服务/MediaSession/音频焦点/唤醒锁/通知权限（模板已含完整 MTInsets 代码）
+      - name: Patch Android native media player (foreground service, MediaSession, audio focus)
+        run: node src-tauri/android-media/patch-android.mjs
       - name: Stamp platform version
         if: inputs.version
         run: sed -i "s/const APP_VERSION = '[^']*'/const APP_VERSION = '${{ inputs.version }}'/" public/index.html

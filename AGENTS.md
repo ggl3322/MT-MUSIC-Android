@@ -2,7 +2,7 @@
 
 作者 hlll。自研玻璃风音乐播放器。网页、Android、iOS、Windows 各自独立仓库、独立版本号、独立发版节奏。
 线上网页：https://mtzoey.xyz
-本手册在四个仓库中保持同一份内容。
+本手册在四个仓库中保持同一份内容（文末「Android 播放底层手册（活文档）」一节为 Android 仓专属，只存在于 Android 仓的本手册中）。
 
 ## 本地四个文件夹 ↔ GitHub 四个仓库（一一对应，不要再合并成一份本地代码）
 
@@ -81,3 +81,9 @@
 - 登录 cookie 只存用户浏览器 localStorage，不要提交到仓库（`.gitignore` 已排除 `server/.cookie` 和 `.signing/`）。
 - 工作流文件 `.github/workflows/*.yml` 部分工具推不了（403），改的时候用 GitHub 网页编辑。
 - Vercel Hobby 上限 12 个 Serverless Function：api/ 每多一个 .js 就是一个函数，新增前先数；超了就合并接口 + vercel.json rewrites 保持对外路径不变。
+
+## Android 播放底层手册（活文档，Android 仓专属）
+
+- `docs/android-playback-focus-and-liked-cache.md` 是 Android 播放底层（音频焦点、MediaSession、前台服务、切歌锁、歌单缓存）的长期参考手册，含 AOSP/Chromium 源码发现、致命 Bug 档案与同类 Bug 排查 SOP。动播放底层前先读它对应章节。
+- **活文档规矩**：凡改动播放底层（音频焦点、MediaSession、前台服务、切歌动画锁、歌单缓存这几块）的任务，交付时必须同步更新这份手册的对应章节，更新手册开头的代码基线版本，并在文末变更记录里加一条（日期、改动者、改了哪章、对应版本）；报告里写明更新了哪几节。没动播放底层则不用更新。
+- 审查播放底层改动时，顺带核对这份手册与代码是否一致，不一致列为问题。

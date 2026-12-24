@@ -28,7 +28,7 @@ class MainActivity : TauriActivity() {
       isAppearanceLightStatusBars = false
       isAppearanceLightNavigationBars = false
     }
-    requestNotificationPermissionOnce()
+    // 通知权限不在冷启动弹窗：首次播放时由前端经 MTMedia.requestNotificationPermission() 按需请求
   }
 
   private fun requestNotificationPermissionOnce() {
@@ -64,7 +64,8 @@ class MainActivity : TauriActivity() {
 
   override fun onDestroy() {
     val wv = webViewRef
-    // 非配置变化销毁才通知媒体服务停止并释放资源；配置变化（如旋转重建）只脱离旧引用，保留播放会话
+    // 非配置变化销毁（含滑掉最近任务连带销毁 Activity、WebView 随之一并销毁）才通知媒体服务停止并释放资源；
+    // 配置变化（如旋转重建）只脱离旧引用，保留播放会话
     if (wv != null) MtMediaService.detachWebView(wv, isChangingConfigurations)
     webViewRef = null
     super.onDestroy()
@@ -87,6 +88,14 @@ class MainActivity : TauriActivity() {
       if (!json.isNullOrEmpty()) {
         MtMediaService.syncFromJs(appContext, json)
       }
+    }
+
+    // 首次播放时前端按需调用：Android 13+ 通知权限请求必须在主线程且 Activity 可见时执行
+    @JavascriptInterface
+    fun requestNotificationPermission() {
+      try {
+        this@MainActivity.runOnUiThread { requestNotificationPermissionOnce() }
+      } catch (_: Throwable) {}
     }
   }
 }

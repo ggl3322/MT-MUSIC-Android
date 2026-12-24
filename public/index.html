@@ -571,9 +571,9 @@ html.android.app-hidden .wc,html.android.app-hidden #bg,html.android.app-hidden 
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.2.7
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.0
       </div>
-      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.2.7</span></div><div class="arr">›</div></div>
+      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.0</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
     </div>
     <div id="qrBox" style="display:none;text-align:center;margin-top:28px">
@@ -645,7 +645,7 @@ function api(path, opts){
 }
 // 轻量缓存：localStorage（跨启动，带时间戳）+ 内存（当前会话，带 TTL）
 function lsGet(k, maxAge){ try{ const raw = localStorage.getItem(k); if(!raw) return null; const o = JSON.parse(raw); if(maxAge && Date.now() - o.t > maxAge) return null; return o.v; }catch{ return null; } }
-function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify({t:Date.now(), v})); }catch{} }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify({t:Date.now(), v})); return true; }catch{ return false; } }
 // Android：localStorage 写入节流（合并短时间内的播放态写入，后台/退出前统一落盘）
 const lsPending = new Map();
 let lsFlushTimer = 0;
@@ -771,7 +771,7 @@ function showPage(name){
 }
 function goTab(name){
   showPage(name);
-  if(name === 'mine'){ loadPlaylists(); loadDaily().then(refreshDailyLabel); }
+  if(name === 'mine'){ loadPlaylists(); loadDaily().then(refreshDailyLabel); scheduleLikedPrefetch(); }
 }
 $('tabHome').onclick = () => { if(!suppressTabClick) goTab('home'); };
 $('tabMine').onclick = () => { if(!suppressTabClick) goTab('mine'); };
@@ -860,7 +860,7 @@ async function keepAlive(){
   }
 }
 keepAlive();
-const APP_VERSION = '0.2.7';
+const APP_VERSION = '0.3.0';
 // 应用内更新检查：各端只看各端新仓库（旧统一仓库 MT-MUSIC 与旧 v* 标签不再使用）
 const UPDATE_REPOS = { android: 'ggl3322/MT-MUSIC-Android', ios: 'ggl3322/MT-MUSIC-iOS', windows: 'ggl3322/MT-MUSIC-Windows' };
 // 下载线路：国内加速优先；GitHub 原站放最后。下载交给系统浏览器，App 内不再跳 GitHub 错误页
@@ -1248,6 +1248,17 @@ function songMetaHTML(song){
 function hasNativeMedia(){
   try { return IS_ANDROID && !!window.MTMedia && typeof window.MTMedia.syncState === 'function'; } catch(e){ return false; }
 }
+// 通知权限不在冷启动弹窗：首次真正播放（或首次收到原生播放指令）时再按需请求一次
+let nativeNotifPermRequested = false;
+function ensureNativeNotificationPermission(){
+  if(nativeNotifPermRequested || !hasNativeMedia()) return;
+  try {
+    if(typeof window.MTMedia.requestNotificationPermission === 'function'){
+      nativeNotifPermRequested = true;
+      window.MTMedia.requestNotificationPermission();
+    }
+  } catch(e){}
+}
 function disableWebMediaSessionForNative(){
   if(!hasNativeMedia() || !('mediaSession' in navigator)) return;
   try {
@@ -1258,7 +1269,7 @@ function disableWebMediaSessionForNative(){
     }
   } catch {}
 }
-let lastNativeMediaPush = 0, nativeMediaDucked = false, nativeSavedVolume = 1, nativeTrackTransition = false;
+let lastNativeMediaPush = 0, nativeMediaDucked = false, nativeSavedVolume = 1, nativeTrackTransition = false, nativeExplicitPause = false;
 function nativeCoverUrl(){
   const c = current && current.cover ? String(current.cover).replace(/^http:\/\//, 'https://') : '';
   return c ? imgUrl(c, 500) : '';
@@ -1277,32 +1288,65 @@ function syncNativeMedia(force){
       cover: nativeCoverUrl(),
       durationMs: Math.max(0, Math.round((durSec || 0) * 1000)),
       positionMs: Math.max(0, Math.round((audio.currentTime || 0) * 1000)),
-      playing: !!(!audio.paused && !audio.ended),
+      playing: !!(!audio.paused && !audio.ended && !audio.error),
       transitioning: !!nativeTrackTransition,
+      explicitPause: !!(nativeExplicitPause || audio.ended),
       rate: (audio.playbackRate && isFinite(audio.playbackRate)) ? audio.playbackRate : 1
     };
     window.MTMedia.syncState(JSON.stringify(payload));
   } catch(e){}
 }
+// 播放失败/出错终态统一收停：先清切歌标志并置显式暂停再 audio.pause()，保证 onpause 同步回流即为 explicitPause=true，
+// 让原生按显式暂停走 3s 降级释放前台服务/WakeLock/常驻通知；同时确保 <audio> 进入 paused 态，用户单击一次播放键即可重试。
+function settleNativePlaybackFailure(){
+  nativeTrackTransition = false;
+  nativeExplicitPause = true;
+  try { audio.pause(); } catch(e){}
+  syncNativeMedia(true);
+}
 function nativePlayAudio(){
-  if(!audio.src){
-    if(current) playSong(current); // playSong 会按 pendingResumePos 落回上次退出进度
-    else syncNativeMedia(true);
+  ensureNativeNotificationPermission();
+  // 真实 MediaError 终态下 <audio> 仍保留坏 src：直接 audio.play() 会被 Chromium 立即以 NotSupportedError 拒绝且不重新加载（不发 loadstart）。
+  // 必须先删该曲当前音质缓存（防 4 分钟 TTL 命中过期签名/坏源 URL），重走 playSong 完整 removeAttribute('src')+load() 并重新请求新地址。
+  // 此分支同时覆盖 #playBtn.onclick（走 nativePlayAudio）与原生 'play'/'toggle' 媒体键入口；无 current 时保底收停降级。
+  if(audio.error){
+    if(SWITCH && SWITCH.running && SWITCH.running()) return; // 切歌动画期间不中止 SWITCH 去重试残留错误旧歌（与 #playBtn 守卫对齐，仅作用于 error 分支）
+    if(current){
+      try { songUrlCache.delete(urlKey(current.id, currentQuality())); } catch(e){}
+      playSong(current);
+    } else settleNativePlaybackFailure();
     return;
   }
-  if(audio.paused || audio.ended){
+  nativeExplicitPause = false;
+  if(!audio.src){
+    if(current) playSong(current); // playSong 会按 pendingResumePos 落回上次退出进度
+    else settleNativePlaybackFailure();
+    return;
+  }
+  // 主动恢复播放：清理切歌间隙标志与残留的闪避音量，避免点了播放仍无声或卡在 transition 态
+  nativeTrackTransition = false;
+  if(nativeMediaDucked){
+    nativeMediaDucked = false;
+    try { audio.volume = nativeSavedVolume; } catch(e){}
+  }
+  if(audio.paused || audio.ended || audio.error){
     const mySeq = playSeq;
-    try { audio.play().catch(() => { if(mySeq !== playSeq) return; $('playBtn').classList.remove('loading'); if(!nativeTrackTransition && audio.paused) return; nativeTrackTransition = false; syncNativeMedia(true); }); } catch(e){ if(mySeq !== playSeq) return; nativeTrackTransition = false; syncNativeMedia(true); }
+    try { audio.play().catch(() => { if(mySeq !== playSeq) return; $('playBtn').classList.remove('loading'); settleNativePlaybackFailure(); }); } catch(e){ if(mySeq !== playSeq) return; settleNativePlaybackFailure(); }
+  } else {
+    syncNativeMedia(true);
   }
 }
 window.__mtNativeMedia = function(cmd, arg){
   try {
     switch(cmd){
-      case 'play': nativePlayAudio(); break;
-      case 'pause': nativeTrackTransition = false; audio.pause(); break;
+      case 'play':
+        // 切歌间隙忽略原生补发的 play：避免重跑 playSong 打断在飞 URL 请求、清掉 nativeTrackTransition 或重播已结束旧歌
+        if(nativeTrackTransition) syncNativeMedia(true); else nativePlayAudio();
+        break;
+      case 'pause': nativeExplicitPause = true; nativeTrackTransition = false; audio.pause(); break;
       case 'toggle':
-        if(audio.paused || audio.ended || !audio.src) nativePlayAudio();
-        else audio.pause();
+        if(audio.paused || audio.ended || audio.error || !audio.src) nativePlayAudio();
+        else { nativeExplicitPause = true; audio.pause(); }
         break;
       case 'next': step(1); break; // 后台时 SWITCH.go 自动跳过动画走 stepNow 立即切歌
       case 'prev': step(-1); break;
@@ -1403,6 +1447,7 @@ function scheduleSaveQueue(){
 }
 async function playSong(song, list, index){
   if(SWITCH) SWITCH.abort();
+  nativeExplicitPause = false;
   nativeTrackTransition = true; // 切歌/换地址间隙：同步给原生保持前台与焦点，避免慢网取 URL 超 3 秒降级后后台 startForeground 被拒
   const seq = ++playSeq;
   if(list){ queue = list; qIndex = index; }
@@ -1429,13 +1474,13 @@ async function playSong(song, list, index){
   if(!res?.url){
     failStreak++;
     if(queue.length > 1 && failStreak < Math.min(queue.length, 3)){ toast('这首歌暂时播不了，自动下一首'); step(1, { animate:false }); }
-    else { failStreak = 0; nativeTrackTransition = false; syncNativeMedia(true); toast('这首歌暂时播不了，稍后再试'); }
+    else { failStreak = 0; settleNativePlaybackFailure(); toast('这首歌暂时播不了，稍后再试'); }
     return;
   }
   failStreak = 0;
   setQualityBadge(res.br, res.type);
   audio.src = res.url.replace(/^http:/,'https:');
-  audio.play().catch(()=>{ if(seq !== playSeq) return; $('playBtn').classList.remove('loading'); if(!nativeTrackTransition && audio.paused) return; nativeTrackTransition = false; syncNativeMedia(true); toast('播放失败，点一下播放键'); });
+  audio.play().catch(()=>{ if(seq !== playSeq) return; $('playBtn').classList.remove('loading'); if(!audio.error && !audio.paused) return; try { songUrlCache.delete(key); } catch(e){} settleNativePlaybackFailure(); toast('播放失败，点一下播放键'); });
   clearTimeout(prefetchTimer);
   prefetchTimer = setTimeout(prefetchNextUrl, 1500);
 }
@@ -1793,8 +1838,8 @@ $('playBtn').onclick = () => {
   if(SWITCH && SWITCH.running && SWITCH.running()) return; // 切歌动画进行中不操作旧歌
   haptic(6);
   pulsePlay();
-  if(!audio.src){ if(current) playSong(current); return; }
-  if(audio.paused) audio.play(); else { nativeTrackTransition = false; audio.pause(); }
+  if(!audio.src){ if(current) playSong(current); else settleNativePlaybackFailure(); return; }
+  if(audio.paused || audio.ended || audio.error) nativePlayAudio(); else { nativeExplicitPause = true; nativeTrackTransition = false; audio.pause(); }
 };
 // 按住播放键右滑到下一首重合 = 添加我喜欢；左滑到上一首重合 = 切换播放模式
 // 拖动时播放键像被拎起的玻璃：越拖越抬升（放大+朝拖动方向轻倾+阴影加深），两侧目标图标从中心展开，
@@ -1908,7 +1953,7 @@ $('playBtn').onclick = () => {
     fadeTargets(null);
   };
 })();
-audio.onplay = () => { $('playBtn').classList.remove('loading'); $('playBtn').classList.add('playing'); if(!hasNativeMedia()){ try { if(navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; } catch {} } syncMediaPos(audio.currentTime || 0, audio.duration || 0); nativeTrackTransition = false; syncNativeMedia(true); startLyricLoop(); };
+audio.onplay = () => { $('playBtn').classList.remove('loading'); $('playBtn').classList.add('playing'); ensureNativeNotificationPermission(); nativeExplicitPause = false; if(!hasNativeMedia()){ try { if(navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; } catch {} } syncMediaPos(audio.currentTime || 0, audio.duration || 0); nativeTrackTransition = false; syncNativeMedia(true); startLyricLoop(); };
 audio.onpause = () => { $('playBtn').classList.remove('playing'); if(!hasNativeMedia()){ try { if(navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; } catch {} } syncMediaPos(audio.currentTime || 0, audio.duration || 0); syncNativeMedia(true); stopLyricLoop(); };
 // 元数据就绪：恢复上次退出进度（仅 Android 保存了 songId+进度）并同步 MediaSession 进度
 // 恢复上次退出进度：元数据就绪/可播/开始播放时尝试落点；流式音频 seekable 未就绪时保留待恢复位置
@@ -1933,9 +1978,11 @@ audio.onended = () => { $('playBtn').classList.remove('playing'); stopLyricLoop(
 audio.onerror = () => {
   $('playBtn').classList.remove('loading');
   if(!audio.src) return;
+  // 在自动下一首（step 会同步改写 current）或终态收停之前，先删失败歌曲当前音质的坏 URL 缓存，防 4 分钟 TTL 内再次被取用
+  try { if(current) songUrlCache.delete(urlKey(current.id, currentQuality())); } catch(e){}
   failStreak++;
   if(queue.length > 1 && failStreak < Math.min(queue.length, 3)){ toast('播放出错，自动下一首'); step(1, { animate:false }); }
-  else { failStreak = 0; toast('播放出错，稍后再试'); }
+  else { failStreak = 0; settleNativePlaybackFailure(); toast('播放出错，稍后再试'); }
 };
 audio.preload = 'auto';
 // 进度条：可拖动 + 松手落点（拖动时滑块液态拉伸，落点后进度平滑过渡）
@@ -3163,22 +3210,28 @@ async function openDaily(){
 }
 $('rowDaily').onclick = openDaily;
 // 歌单列表：SWR 缓存（先用缓存秒开，后台静默刷新；登录/增删后失效）
-let playlistsAt = 0, playlistsPending = false;
+let playlistsAt = 0, playlistsPending = false, plCacheGen = 0;
 function paintPlaylistCounts(data){
   if(data?.liked) $('likedCount').textContent = data.liked.trackCount + ' 首';
   if(data?.playlists) $('playlistCount').textContent = data.playlists.length + ' 个歌单';
 }
 function refreshPlaylists(){
   if(playlistsPromise) return playlistsPromise;
-  playlistsPromise = api('/api/playlists').then(r=>r.json()).catch(()=>null).then(data=>{
-    playlistsPromise = null;
+  const gen = plCacheGen;
+  const p = api('/api/playlists').then(r=>r.json()).catch(()=>null).then(data=>{
+    // 仅清理属于自己的在飞槽位，防止失效重拉后旧请求晚到误清新请求
+    if(playlistsPromise === p) playlistsPromise = null;
+    // 代次已失效（期间加喜欢/扫码登录等触发 invalidatePlaylists）：旧响应绝不写回列表缓存与 likedId
+    if(gen !== plCacheGen) return null;
     if(!data) return playlistsData;
     playlistsData = data; playlistsAt = Date.now();
     lsSet('mt-cache-playlists', data);
+    rememberLikedId(data);
     paintPlaylistCounts(data);
     return data;
   });
-  return playlistsPromise;
+  playlistsPromise = p;
+  return p;
 }
 function schedulePlaylistsRefresh(){
   if(playlistsPromise || playlistsPending) return;
@@ -3197,12 +3250,122 @@ function loadPlaylists(){
   }
   return refreshPlaylists().then(d => d ?? null);
 }
+// ===== 歌单曲目缓存与预加载（跨启动 localStorage SWR + 请求去重） =====
+const PL_LS_PREFIX = 'mt-cache-pl:';
+const PL_LS_MAX = 8;
+const PL_LS_MAX_AGE = 7 * 24 * 3600 * 1000;
+const LIKED_ID_KEY = 'mt-cache-liked-id';
+const plInflight = new Map();
+const plLastFetchAt = new Map();
+let prefetchLikedAt = 0;
+function rememberLikedId(data){
+  const id = Number(data?.liked?.id) || 0;
+  if(id){ try { localStorage.setItem(LIKED_ID_KEY, String(id)); } catch {} }
+  return id;
+}
+function getKnownLikedId(){
+  try { const n = Number(localStorage.getItem(LIKED_ID_KEY)); return n > 0 ? n : 0; } catch { return 0; }
+}
+function trimPlaylistLs(aggressive){
+  try {
+    const items = [];
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if(k && k.startsWith(PL_LS_PREFIX)){
+        let t = 0; try { t = JSON.parse(localStorage.getItem(k))?.t || 0; } catch {}
+        items.push({ k, t });
+      }
+    }
+    items.sort((a, b) => a.t - b.t);
+    // 普通模式留至少一个新写入位置（达到上限先淘汰最旧）；aggressive（配额满重试）清空全部曲目缓存键腾空间
+    if(aggressive){ items.forEach(x => { try { localStorage.removeItem(x.k); } catch {} }); }
+    else { while(items.length >= PL_LS_MAX){ const x = items.shift(); try { localStorage.removeItem(x.k); } catch {} } }
+  } catch {}
+}
+function lsSetPlaylist(id, tracks){
+  const k = PL_LS_PREFIX + id;
+  try {
+    trimPlaylistLs();
+    // lsSet 内部 catch QuotaExceededError 并返回 false（不会向外抛异常），因此必须检查返回值决定重试
+    if(lsSet(k, tracks)) return;
+    trimPlaylistLs(true);
+    lsSet(k, tracks); // 二次仍失败（如配额被非曲目键占满）则静默只保留内存缓存，绝不抛异常影响页面
+  } catch {}
+}
+function plTracksChanged(a, b){
+  if(!Array.isArray(a) || !Array.isArray(b)) return true;
+  if(a.length !== b.length) return true;
+  for(let i = 0, n = a.length; i < n; i++) if(a[i]?.id !== b[i]?.id) return true;
+  return false;
+}
+// 底层曲目拉取与缓存写入：写缓存前校验请求代次 gen === plCacheGen。
+// 若响应在 invalidatePlaylists() 之后才到达（跨代次），绝不写 plLastFetchAt / mem / localStorage（防旧账号/加歌前快照污染缓存），
+// 并按最新代次重拉一份干净数据返回给等待中的调用者（最多追拉 2 次防极端连环失效；不查 plInflight，无自链死锁）。
+function fetchPlaylistTracksRaw(id, gen, chaseLeft){
+  return api('/api/playlist?id=' + id).then(r => r.json()).catch(() => null).then(d => {
+    if(!(d && Array.isArray(d.tracks))) return null;
+    if(gen !== plCacheGen){
+      if(chaseLeft > 0) return fetchPlaylistTracksRaw(id, plCacheGen, chaseLeft - 1);
+      return null;
+    }
+    plLastFetchAt.set(id, Date.now());
+    memSet('pl:' + id, d.tracks);
+    lsSetPlaylist(id, d.tracks);
+    return d.tracks;
+  });
+}
+function fetchPlaylistTracks(id){
+  id = Number(id) || 0;
+  if(!id) return Promise.resolve(null);
+  const inflight = plInflight.get(id);
+  if(inflight) return inflight;
+  const p = fetchPlaylistTracksRaw(id, plCacheGen, 2).finally(() => { if(plInflight.get(id) === p) plInflight.delete(id); });
+  plInflight.set(id, p);
+  return p;
+}
+function scheduleLikedPrefetch(){
+  if(Date.now() - prefetchLikedAt < 5 * 60 * 1000) return;
+  setTimeout(() => {
+    if(document.visibilityState === 'hidden') return; // 后台不预拉，省电省流量
+    const run = () => {
+      if(document.visibilityState === 'hidden') return;
+      if(Date.now() - prefetchLikedAt < 5 * 60 * 1000) return;
+      const likedId = Number(playlistsData?.liked?.id) || Number(lsGet('mt-cache-playlists', 24 * 3600 * 1000)?.liked?.id) || getKnownLikedId();
+      if(!likedId) return;
+      prefetchLikedAt = Date.now();
+      fetchPlaylistTracks(likedId).catch(() => {});
+    };
+    if(playlistsPromise) playlistsPromise.then(run).catch(() => {});
+    else if('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 900 });
+    else setTimeout(run, 400);
+  }, 800);
+}
 function invalidatePlaylists(){
+  // 递增请求代次：所有失效前已发出但尚未返回的歌单列表/曲目请求，晚到时一律不得写入 mem/LS/plLastFetchAt
+  plCacheGen++;
   playlistsData = null; playlistsAt = 0;
-  try { localStorage.removeItem('mt-cache-playlists'); } catch {}
+  playlistsPromise = null; // 解除列表请求去重锁：失效后立即可发起全新 /api/playlists 拉取
+  plLastFetchAt.clear();   // 清 30 秒 SWR 冷却：否则 30 秒内重开喜欢列表会命中冷却直接 return 不发请求
+  plInflight.clear();      // 解除曲目在飞去重：旧 Promise 结果已不可信，新点击立即发起新请求（旧链 finally 有引用比对不误删新链）
+  prefetchLikedAt = 0;
+  // 清内存 mem 中全部 pl: 曲目缓存（保留 ly: 歌词等无关缓存），杜绝再次打开命中旧 mem 数组
+  try {
+    for(const k of Array.from(mem.keys())){ if(typeof k === 'string' && k.startsWith('pl:')) mem.delete(k); }
+  } catch {}
+  try {
+    localStorage.removeItem('mt-cache-playlists');
+    localStorage.removeItem(LIKED_ID_KEY);
+    const keys = [];
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if(k && k.startsWith(PL_LS_PREFIX)) keys.push(k);
+    }
+    keys.forEach(k => { try { localStorage.removeItem(k); } catch {} });
+  } catch {}
 }
 let listSeq = 0;
 async function openPlaylist(playlist, title, backTo){
+  if(!playlist || !playlist.id) return;
   const seq = ++listSeq;
   resetListScroll();
   if(backTo) listBackPage = backTo;
@@ -3210,16 +3373,17 @@ async function openPlaylist(playlist, title, backTo){
   else if(!listBackPage) listBackPage = 'mine';
   $('listTitle').textContent = title;
   showPage('list');
-  const cached = memGet('pl:' + playlist.id, 5 * 60 * 1000);
-  if(cached){
-    renderTrackList(cached);
+  const pid = playlist.id;
+  const cached = memGet('pl:' + pid, 5 * 60 * 1000) || lsGet(PL_LS_PREFIX + pid, PL_LS_MAX_AGE);
+  if(Array.isArray(cached)){
+    if(cached.length) renderTrackList(cached);
+    else $('listBody').innerHTML = '<div class="hottitle">空歌单</div>';
     bindListClick(cached);
-    // 后台刷新，有变化再重绘
-    api('/api/playlist?id='+playlist.id).then(r=>r.json()).catch(()=>null).then(data=>{
-      if(!data || seq !== listSeq) return;
-      const tracks = data.tracks ?? [];
-      memSet('pl:' + playlist.id, tracks);
-      if(tracks.length !== cached.length || tracks[0]?.id !== cached[0]?.id){
+    // 30 秒内刚拉过（如刚空闲预热完）不重复请求；否则后台静默 SWR 刷新，内容有变化才重绘
+    if(Date.now() - (plLastFetchAt.get(Number(pid)) || 0) < 30 * 1000) return;
+    fetchPlaylistTracks(pid).then(tracks => {
+      if(!tracks || seq !== listSeq) return;
+      if(plTracksChanged(cached, tracks)){
         renderTrackList(tracks);
         bindListClick(tracks);
       }
@@ -3227,17 +3391,46 @@ async function openPlaylist(playlist, title, backTo){
     return;
   }
   $('listBody').innerHTML = skeletonRows(8);
-  const data = await api('/api/playlist?id='+playlist.id).then(r=>r.json()).catch(()=>null);
+  const tracks = await fetchPlaylistTracks(pid);
   if(seq !== listSeq) return;
-  const tracks = data?.tracks ?? [];
-  if(data) memSet('pl:' + playlist.id, tracks);
-  if(tracks.length) renderTrackList(tracks);
-  else $('listBody').innerHTML = '<div class="hottitle">' + (data ? '空歌单' : '加载失败，稍后再试') + '</div>';
-  bindListClick(tracks);
+  const list = tracks ?? [];
+  if(list.length) renderTrackList(list);
+  else $('listBody').innerHTML = '<div class="hottitle">' + (tracks ? '空歌单' : '加载失败，稍后再试') + '</div>';
+  bindListClick(list);
 }
-$('rowLiked').onclick = async () => {
-  const data = await loadPlaylists();
-  if(data?.liked) openPlaylist(data.liked, '我喜欢的音乐'); else toast('还没有登录');
+$('rowLiked').onclick = () => {
+  const localLiked = playlistsData?.liked || lsGet('mt-cache-playlists', 24 * 3600 * 1000)?.liked || null;
+  if(localLiked){
+    rememberLikedId({ liked: localLiked });
+    openPlaylist(localLiked, '我喜欢的音乐');
+    // 后台静默核对歌单列表；若喜欢歌单 id 变化且仍在列表页则切到最新
+    loadPlaylists().then(d => {
+      if(d?.liked && d.liked.id !== localLiked.id && currentPage === 'list' && listBackPage !== 'search') openPlaylist(d.liked, '我喜欢的音乐');
+    }).catch(() => {});
+    return;
+  }
+  const knownId = getKnownLikedId();
+  if(knownId){
+    // 有上次记忆的喜欢歌单 id：不必串行等 /api/playlists，立即并发拉曲目
+    openPlaylist({ id: knownId, name: '我喜欢的音乐' }, '我喜欢的音乐', 'mine');
+    loadPlaylists().then(d => {
+      if(d?.liked && d.liked.id !== knownId && currentPage === 'list' && listBackPage === 'mine') openPlaylist(d.liked, '我喜欢的音乐');
+    }).catch(() => {});
+    return;
+  }
+  // 已知未登录（歌单列表已返回但无 liked）：直接提示不闪列表页；列表尚未拉回（慢网/接口慢）则立即出骨架不再干等
+  if(playlistsData && !playlistsData.liked){ toast('还没有登录'); return; }
+  const seq = ++listSeq;
+  resetListScroll();
+  listBackPage = 'mine';
+  $('listTitle').textContent = '我喜欢的音乐';
+  $('listBody').innerHTML = skeletonRows(8);
+  showPage('list');
+  loadPlaylists().then(data => {
+    if(seq !== listSeq) return;
+    if(data?.liked) openPlaylist(data.liked, '我喜欢的音乐');
+    else { showPage('mine'); toast('还没有登录'); }
+  }).catch(() => {});
 };
 $('rowPlaylists').onclick = async () => {
   resetListScroll();
@@ -3271,7 +3464,7 @@ async function refreshAccountState(){
   const data = await api('/api/playlists').then(r=>r.json()).catch(()=>null);
   if(!data) return;
   paintAccount(data);
-  if(data.loggedIn){ playlistsData = data; playlistsAt = Date.now(); lsSet('mt-cache-playlists', data); paintPlaylistCounts(data); }
+  if(data.loggedIn){ playlistsData = data; playlistsAt = Date.now(); lsSet('mt-cache-playlists', data); rememberLikedId(data); paintPlaylistCounts(data); }
 }
 const QUALITIES = [
   {level:'standard', name:'标准', desc:'约 128k，省流量'},
@@ -3361,11 +3554,14 @@ $('loginRow').onclick = async () => {
     }
   } catch {}
   const data = await loadPlaylists();
+  rememberLikedId(data);
   if(data?.liked){
-    const tracks = await api('/api/playlist?id='+data.liked.id).then(r=>r.json()).then(d=>d.tracks??[]).catch(()=>[]);
+    const tracks = await fetchPlaylistTracks(data.liked.id) || [];
     if(tracks.length){ queue = tracks; qIndex = 0; setSongUI(tracks[0]); }
   }
 })();
+// 冷启动空闲预热「我喜欢的音乐」：避开首屏高峰后拉进内存与 localStorage，首次点开直接命中缓存秒开
+setTimeout(scheduleLikedPrefetch, 1200);
 // 空闲时提前取热搜数据并预热封面，点开搜索页秒出
 const prefetchHot = () => { if(!hotData && !hotPromise) fetchHot(); };
 if('requestIdleCallback' in window) requestIdleCallback(prefetchHot, { timeout: 1200 });

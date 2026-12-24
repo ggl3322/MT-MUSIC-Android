@@ -188,11 +188,11 @@ function main() {
     throw new Error('Manifest 自检失败：service 声明不完整');
   }
   const finalMain = readUtf8(mainPath);
-  for (const marker of ['MTInsets', 'MTMedia', 'onWebViewCreate', 'enableEdgeToEdge', 'MtMediaService.attachWebView', 'MtMediaService.detachWebView']) {
+  for (const marker of ['MTInsets', 'MTMedia', 'onWebViewCreate', 'enableEdgeToEdge', 'MtMediaService.attachWebView', 'MtMediaService.detachWebView', 'requestNotificationPermission']) {
     if (!finalMain.includes(marker)) throw new Error(`MainActivity 自检失败：缺 ${marker}`);
   }
   const finalSvc = readUtf8(servicePath);
-  for (const marker of ['android.media.session.MediaSession', 'FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK', 'AudioFocusRequest', 'PARTIAL_WAKE_LOCK']) {
+  for (const marker of ['android.media.session.MediaSession', 'FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK', 'MediaSession.Callback', 'PARTIAL_WAKE_LOCK', 'explicitPause', 'focusHoldTimeoutRunnable', 'performDowngrade']) {
     if (!finalSvc.includes(marker)) throw new Error(`MtMediaService 自检失败：缺 ${marker}`);
   }
   for (const name of Object.keys(DRAWABLES)) {

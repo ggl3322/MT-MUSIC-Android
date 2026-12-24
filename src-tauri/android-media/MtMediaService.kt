@@ -11,9 +11,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -35,10 +32,16 @@ import java.util.concurrent.Executors
 
 /**
  * MT Music 原生媒体服务：
- *  - 播放时进入 mediaPlayback 前台服务（startForeground）+ PARTIAL_WAKE_LOCK + 原生 MediaSession + 音频焦点
- *  - 暂停时保留 MediaSession 与可交互通知，2 秒防抖后 stopForeground(DETACH) 降级并释放唤醒锁/音频焦点
- *  - 停止/划掉暂停通知时释放 MediaSession 并停服务
- *  - 音频本身仍由前端 <audio> 播放，原生侧通过回调（window.__mtNativeMedia）驱动播放/暂停/切歌/拖动/降音量
+ *  - 播放时进入 mediaPlayback 前台服务（startForeground）+ PARTIAL_WAKE_LOCK + 原生 MediaSession
+ *  - 用户显式暂停（播放键/通知暂停/媒体键暂停/自然播完）：保留 MediaSession，3 秒防抖后 stopForeground(DETACH) 降级
+ *  - 外部音频焦点暂停（来电/其它 App 抢焦点，explicitPause=false）：不立即降级！保持 mediaPlayback 前台服务身份并释放
+ *    WakeLock（前台服务身份不依赖重新 startForeground，规避 Android 12+ 后台焦点归还自动续播被拒），最长保持 15 分钟
+ *  - 若服务已降级后在后台无豁免场景收到恢复播放且 startForeground 被拒：启动约 15s 有上限重试；重试期内仍补不上前台，
+ *    主动收住无前台保护的裸播 <audio> 并回落暂停态（绝不伪造 isInForeground，绝不留下无保护裸播进程被系统随时回收）
+ *  - 任何指令到达时若无可用 WebView（如进程被杀后点残留通知按钮），立即停服清理，杜绝无 WebView 僵尸前台空壳
+ *  - 音频本身仍由前端 <audio> 播放，系统音频焦点由 WebView 内建 AudioFocusDelegate 独占管理
+ *    （原生不再重复 requestAudioFocus / abandonAudioFocus，杜绝同进程双 clientId 互踢焦点与 DELAYED 误杀正在播放的音频）；
+ *    原生侧通过回调（window.__mtNativeMedia）驱动播放/暂停/切歌/拖动/降音量
  */
 @Suppress("DEPRECATION")
 class MtMediaService : Service() {
@@ -52,7 +55,8 @@ class MtMediaService : Service() {
     val positionMs: Long,
     val playing: Boolean,
     val rate: Float,
-    val transitioning: Boolean = false
+    val transitioning: Boolean = false,
+    val explicitPause: Boolean = false
   ) {
     companion object {
       fun fromJson(json: String): MediaState {
@@ -70,7 +74,8 @@ class MtMediaService : Service() {
           positionMs = pos,
           playing = o.optBoolean("playing", false),
           rate = rate,
-          transitioning = o.optBoolean("transitioning", false)
+          transitioning = o.optBoolean("transitioning", false),
+          explicitPause = o.optBoolean("explicitPause", false)
         )
       }
     }
@@ -82,6 +87,9 @@ class MtMediaService : Service() {
     private const val EXTRA_STATE = "mt_state_json"
     private const val PAUSE_DOWNGRADE_MS = 3000L
     private const val TRACK_TRANSITION_MAX_MS = 25000L
+    private const val FOCUS_PAUSE_HOLD_MAX_MS = 15 * 60 * 1000L
+    private const val FG_RETRY_INTERVAL_MS = 3000L
+    private const val FG_RETRY_MAX = 5
     private const val ART_MAX_DIM = 600
 
     @Volatile private var instance: MtMediaService? = null
@@ -158,18 +166,14 @@ class MtMediaService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private lateinit var mediaSession: MediaSession
   private var notificationManager: NotificationManager? = null
-  private var audioManager: AudioManager? = null
 
   private var state = MediaState("", "", "", "", 0L, 0L, false, 1.0f)
   private var isInForeground = false
   private var isStopped = false
   private var inTrackTransition = false
-  private var focusTransientPaused = false
+  private var fgRetryCount = 0
 
   private var wakeLock: PowerManager.WakeLock? = null
-  private var audioFocusRequest: AudioFocusRequest? = null
-  private var audioFocusHeld = false
-  private var resumeOnFocusGain = false
 
   private var requestedCoverUrl = ""
   private var artBitmap: Bitmap? = null
@@ -178,35 +182,74 @@ class MtMediaService : Service() {
   private val artCache = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
   private val coverExecutor = Executors.newSingleThreadExecutor()
 
-  private val downgradeRunnable = Runnable {
-    if (!state.playing && !inTrackTransition && !focusTransientPaused && !isStopped && isInForeground) {
-      isInForeground = false
-      try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-          stopForeground(Service.STOP_FOREGROUND_DETACH)
-        } else {
-          stopForeground(false)
-        }
-      } catch (_: Throwable) {}
-      releaseWakeLock()
-      abandonAudioFocus()
-      refreshNotification()
+  private val downgradeRunnable: Runnable = Runnable {
+    if (!state.playing && !inTrackTransition && !isStopped) {
+      performDowngrade()
     }
   }
 
-  private val transitionTimeoutRunnable = Runnable {
-    // 切歌间隙安全兜底：超过 25 秒仍未拿到新地址起播，按普通暂停降级，绝不无限前台常驻；来电暂停期间不计时降级
-    if (inTrackTransition && !isStopped && !focusTransientPaused) {
+  // 外部焦点暂停（非显式暂停）保持前台的最长兜底：超过 15 分钟仍未恢复播放才执行 stopForeground(DETACH) 降级
+  private val focusHoldTimeoutRunnable: Runnable = Runnable {
+    if (!state.playing && !inTrackTransition && !isStopped && isInForeground) {
+      state = state.copy(explicitPause = true)
+      performDowngrade()
+    }
+  }
+
+  // 后台恢复播放但 startForeground 被 Android 12+ 拒绝时的补建重试与收停兜底：
+  // t=3/6/9/12/15s 共 5 次重试（含首次共 6 次尝试、约 15s 窗口）：重试窗口期内由 WakeLock 兜底持有唤醒：
+  //  - 任一次补上前台 -> 持 WakeLock，非切歌间隙时幂等通知 <audio> 恢复播放；
+  //  - 全部失败且音频仍想播 -> 主动 sendToJs("pause") 收停 <audio>，回落显式暂停并调度 3s 降级，
+  //    避免 15 秒窗口耗尽后音频在无前台服务保护下持续播放。
+  private val fgRetryRunnable: Runnable = Runnable {
+    if (isStopped) return@Runnable
+    if (!state.playing) {
+      fgRetryCount = 0
+      refreshMediaSession()
+      refreshNotification()
+      return@Runnable
+    }
+    if (enterForeground()) {
+      fgRetryCount = 0
+      acquireWakeLock()
+      // 幂等恢复 <audio>：nativePlayAudio 在 paused 时才调 play()、已在播时只回传状态；
+      // 但若正处于切歌间隙（inTrackTransition=true），起播由前端 playSong 完成回调自行发起，
+      // 此处只补前台服务与 WakeLock，不发 play——避免打断在飞 URL 请求、清 nativeTrackTransition 或重播旧歌。
+      if (!inTrackTransition) sendToJs("play", 0.0)
+      refreshMediaSession()
+      refreshNotification()
+    } else if (fgRetryCount < FG_RETRY_MAX) {
+      fgRetryCount++
+      handler.postDelayed(fgRetryRunnable, FG_RETRY_INTERVAL_MS)
+    } else {
+      fgRetryCount = 0
+      handler.removeCallbacks(transitionTimeoutRunnable)
       inTrackTransition = false
-      state = state.copy(playing = false)
+      state = state.copy(playing = false, explicitPause = true)
+      releaseWakeLock()
+      sendToJs("pause", 0.0)
       refreshMediaSession()
       refreshNotification()
       scheduleDowngrade()
     }
   }
 
-  private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-    handler.post { handleAudioFocusChange(change) }
+  private val transitionTimeoutRunnable: Runnable = Runnable {
+    // 切歌间隙安全兜底：超过 25 秒仍未拿到新地址起播，按普通暂停降级，绝不无限前台常驻
+    if (inTrackTransition && !isStopped) {
+      inTrackTransition = false
+      state = state.copy(playing = false, explicitPause = true)
+      refreshMediaSession()
+      refreshNotification()
+      scheduleDowngrade()
+    }
+  }
+
+  // 无 WebView 但收到 syncFromJs 携带 playing=true 的 STATE 时的延迟复查：防 attach 极短窗口误杀，又绝不无限残留
+  private val pendingWebViewRecheck: Runnable = Runnable {
+    if (isStopped) return@Runnable
+    if (webViewRef == null) stopEverything()
+    else sendToJs("sync", 0.0)
   }
 
   private val sessionCallback = object : MediaSession.Callback() {
@@ -215,13 +258,14 @@ class MtMediaService : Service() {
     override fun onSkipToNext() { this@MtMediaService.userNext() }
     override fun onSkipToPrevious() { this@MtMediaService.userPrev() }
     override fun onSeekTo(pos: Long) {
+      if (webViewRef == null) { stopEverything(); return }
       val p = pos.coerceAtLeast(0L)
       state = state.copy(positionMs = if (state.durationMs > 0L) p.coerceAtMost(state.durationMs) else p)
       refreshMediaSession()
       sendToJs("seekTo", p / 1000.0)
     }
-    override fun onFastForward() { sendToJs("seekBy", 10.0) }
-    override fun onRewind() { sendToJs("seekBy", -10.0) }
+    override fun onFastForward() { if (webViewRef == null) { stopEverything(); return }; sendToJs("seekBy", 10.0) }
+    override fun onRewind() { if (webViewRef == null) { stopEverything(); return }; sendToJs("seekBy", -10.0) }
     override fun onStop() { stopEverything() }
 
     override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
@@ -266,7 +310,6 @@ class MtMediaService : Service() {
     instance = this
     isStopped = false
     notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-    audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ensureNotificationChannel()
 
     mediaSession = MediaSession(this, "MTMusicSession")
@@ -274,8 +317,8 @@ class MtMediaService : Service() {
     mediaSession.setSessionActivity(contentPendingIntent())
     mediaSession.setActive(true)
 
-    // 立即进入前台：满足 startForegroundService 5 秒内必须 startForeground 的系统硬约束；
-    // 若启动时是暂停态，applyState 会在防抖后降级。
+    // 立即进入前台：满足 startForegroundService / getForegroundService 拉起后 5 秒内必须 startForeground 的系统硬约束
+    // （纯占位，不持 WakeLock）；紧接着 onStartCommand / applyState 立即决定保留播放、暂停降级或无 WebView 停服。
     enterForeground()
     refreshMediaSession()
     refreshNotification()
@@ -286,9 +329,32 @@ class MtMediaService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val act = intent?.action
     if (isStopped) isStopped = false
+
+    // 僵尸空壳总防线：当前没有可用播放 WebView 时（典型场景：进程被杀后通知栏残留卡片被点击，
+    // 系统经 PendingIntent.getForegroundService 重新拉起本服务，但 Activity/WebView 并不存在），
+    // 控制类指令（PLAY_PAUSE / NEXT / PREV / DISMISS / null 等）一律立即停服清理，绝不充当空壳播放器。
+    // 唯一例外：JS 桥经 syncFromJs 上报的真实 playing=true 的 STATE（可能是新 WebView attach 极短窗口），
+    // 给 1.5s 复查窗口确认 WebView 是否接入；超时仍无 WebView 立即停服。
+    // onCreate 已先完成 startForeground 满足 5 秒硬约束，此处立即或延迟 stopEverything() 均完全合法。
+    if (webViewRef == null) {
+      val stJson = intent?.getStringExtra(EXTRA_STATE)
+      val livePlayingState = act == action(this, "STATE") && !stJson.isNullOrEmpty() && run {
+        try { MediaState.fromJson(stJson).playing } catch (_: Throwable) { false }
+      }
+      if (livePlayingState) {
+        isStopped = false
+        handler.removeCallbacks(pendingWebViewRecheck)
+        handler.postDelayed(pendingWebViewRecheck, 1500L)
+      } else {
+        stopEverything()
+      }
+      return START_NOT_STICKY
+    }
+    handler.removeCallbacks(pendingWebViewRecheck)
+
     // 若服务是被 startForegroundService / getForegroundService 拉起的，确保前台状态已建立（onCreate 已建立，这里幂等）
     if (!isInForeground && act != action(this, "STOP") && act != action(this, "DISMISS")) {
-      try { enterForeground() } catch (_: Throwable) {}
+      enterForeground()
     }
 
     when (act) {
@@ -331,13 +397,18 @@ class MtMediaService : Service() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // 滑掉最近任务：若 WebView 已脱离（或随任务销毁），立即停服释放资源，绝不留下 playing=true 但按键空操作的服务；
-    // 若 WebView 仍在且确实在播，保留原播放前台会话
+    // 滑掉最近任务的两阶段一致性语义（与 MainActivity.onDestroy -> detachWebView(changingConfigurations=false) 一致）：
+    //  - WebView 已脱离或随任务销毁：立即 stopEverything() 停服清理（标准时序下 Activity.onDestroy 先于或紧随此处执行，
+    //    detachWebView(..., false) 同样会触发 stopEverything()，因此滑掉任务导致 WebView 销毁时绝不会继续空壳播放）；
+    //  - 若系统仅移除任务记录而 Activity/WebView 尚未销毁且正在播放：此处先保留前台会话，
+    //    但若紧接着 Activity.onDestroy 执行 detachWebView(false)（WebView 被 destroy，<audio> 物理销毁），仍会立即停服。
     if (webViewRef == null) {
       stopEverything()
     } else if (state.playing) {
       handler.removeCallbacks(downgradeRunnable)
+      handler.removeCallbacks(focusHoldTimeoutRunnable)
       enterForeground()
+      acquireWakeLock()
       refreshNotification()
     }
     super.onTaskRemoved(rootIntent)
@@ -345,13 +416,12 @@ class MtMediaService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacksAndMessages(null)
+    handler.removeCallbacks(pendingWebViewRecheck)
     releaseWakeLock()
-    abandonAudioFocus()
     try { mediaSession.setActive(false) } catch (_: Throwable) {}
     try { mediaSession.release() } catch (_: Throwable) {}
     isInForeground = false
     inTrackTransition = false
-    focusTransientPaused = false
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(Service.STOP_FOREGROUND_REMOVE)
       else stopForeground(true)
@@ -370,71 +440,102 @@ class MtMediaService : Service() {
   private fun applyState(s: MediaState) {
     // 主动 stopEverything 之后迟到的“非播放/非切歌”回流直接忽略，防止刚撤掉的通知被重新贴回
     if (isStopped && !s.playing) return
+    handler.removeCallbacks(pendingWebViewRecheck)
     val prevPlaying = state.playing
-    val nextState = if (!s.playing && s.transitioning) s.copy(playing = true) else s
+    val nextState = if (!s.playing && s.transitioning) s.copy(playing = true, explicitPause = false) else s
     state = nextState
     isStopped = false
     maybeLoadCover(nextState.cover)
-    if (nextState.playing && !s.transitioning) {
-      // 真正起播
-      inTrackTransition = false
-      focusTransientPaused = false
-      handler.removeCallbacks(transitionTimeoutRunnable)
-      handler.removeCallbacks(downgradeRunnable)
-      if (!prevPlaying) sendToJs("unduck", 0.0)
-      if (!prevPlaying || !isInForeground) enterForeground() else {
-        acquireWakeLock()
-        requestAudioFocus()
-      }
-    } else if (s.transitioning && !focusTransientPaused) {
-      // 切歌间隙（含 onended 自动下一首、手动切歌慢网取 URL）：保持前台服务、唤醒锁与音频焦点，不降级
+    if (s.transitioning) {
+      // 切歌间隙（含 onended 自动下一首、手动切歌慢网取 URL、SWITCH 动画切歌）：保持前台服务与唤醒锁，不降级
+      try { if (!mediaSession.isActive) mediaSession.setActive(true) } catch (_: Throwable) {}
       inTrackTransition = true
       handler.removeCallbacks(downgradeRunnable)
+      handler.removeCallbacks(focusHoldTimeoutRunnable)
+      handler.removeCallbacks(fgRetryRunnable)
+      fgRetryCount = 0
       handler.removeCallbacks(transitionTimeoutRunnable)
       handler.postDelayed(transitionTimeoutRunnable, TRACK_TRANSITION_MAX_MS)
-      if (!isInForeground) enterForeground() else acquireWakeLock()
-      if (!resumeOnFocusGain && !audioFocusHeld) requestAudioFocus()
-    } else if (focusTransientPaused) {
-      // 短暂焦点丢失期间的暂停回流（由原生 sendToJs("pause") 触发 audio.onpause 回流）：
-      // 不 scheduleDowngrade、不放弃焦点、不释放唤醒锁，保持来电结束后能收到 AUDIOFOCUS_GAIN 续播
-      refreshMediaSession()
-      refreshNotification()
-      return
-    } else {
+      if (!isInForeground) {
+        if (enterForeground()) acquireWakeLock() else startFgRetryChain()
+      } else acquireWakeLock()
+    } else if (nextState.playing) {
+      // 若此前 stopEverything() 已将 mediaSession 置为 inactive，但同一服务实例在 AMS 销毁前被重新唤醒复用，
+      // 不会重跑 onCreate，这里在恢复播放时重新激活 MediaSession，确保锁屏与耳机媒体按键可用。
+      try { if (!mediaSession.isActive) mediaSession.setActive(true) } catch (_: Throwable) {}
+      // 真正起播：外部焦点宽限保持前台的场景下，此处本就在前台（enterForeground 幂等更新通知不触发后台限制）；
+      // 若此前已降级且在后台非豁免恢复被拒，进入有上限重试链，由 fgRetryRunnable 兜底无保护裸播。
       inTrackTransition = false
       handler.removeCallbacks(transitionTimeoutRunnable)
-      refreshMediaSession()
-      refreshNotification()
-      scheduleDowngrade()
-      return
+      handler.removeCallbacks(downgradeRunnable)
+      handler.removeCallbacks(focusHoldTimeoutRunnable)
+      if (!prevPlaying) sendToJs("unduck", 0.0)
+      val fgOk = enterForeground()
+      acquireWakeLock()
+      if (!fgOk) startFgRetryChain() else { handler.removeCallbacks(fgRetryRunnable); fgRetryCount = 0 }
+    } else {
+      // 非切歌暂停态：任何暂停都不持 PARTIAL_WAKE_LOCK（省电；恢复播放时会重新 acquire）
+      inTrackTransition = false
+      handler.removeCallbacks(transitionTimeoutRunnable)
+      handler.removeCallbacks(fgRetryRunnable)
+      fgRetryCount = 0
+      releaseWakeLock()
+      if (s.explicitPause) {
+        // 用户显式暂停（播放键/通知暂停/媒体键暂停）或自然播完：照旧 3 秒防抖后 stopForeground(DETACH) 降级
+        handler.removeCallbacks(focusHoldTimeoutRunnable)
+        scheduleDowngrade()
+      } else if (isInForeground) {
+        // 外部音频焦点暂停（如来电 LOSS_TRANSIENT 由 WebView AudioFocusDelegate 暂停 <audio>，explicitPause=false）：
+        // 不做 3 秒降级！保持 mediaPlayback 前台服务身份（15 分钟宽限内焦点归还自动续播无需后台 startForeground），
+        // 仅释放 WakeLock 省电；最长 15 分钟未恢复才由 focusHoldTimeoutRunnable 执行降级。
+        handler.removeCallbacks(downgradeRunnable)
+        handler.removeCallbacks(focusHoldTimeoutRunnable)
+        handler.postDelayed(focusHoldTimeoutRunnable, FOCUS_PAUSE_HOLD_MAX_MS)
+      } else {
+        // 服务此前已经降级处于非前台：不再尝试后台 startForeground，仅确保 WakeLock 释放与通知状态刷新
+        performDowngrade()
+        return
+      }
     }
     refreshMediaSession()
     refreshNotification()
   }
 
   private fun userPlay() {
+    if (webViewRef == null) {
+      // 无 WebView 可驱动播放（如配置变化极短窗口外服务仍残留）：绝不伪造 playing=true 空放，直接停服清理
+      stopEverything()
+      return
+    }
     handler.removeCallbacks(downgradeRunnable)
+    handler.removeCallbacks(focusHoldTimeoutRunnable)
     handler.removeCallbacks(transitionTimeoutRunnable)
-    focusTransientPaused = false
+    handler.removeCallbacks(fgRetryRunnable)
     inTrackTransition = false
     isStopped = false
-    resumeOnFocusGain = false
+    try { if (!mediaSession.isActive) mediaSession.setActive(true) } catch (_: Throwable) {}
+    fgRetryCount = 0
     sendToJs("unduck", 0.0)
+    // 先建立 mediaPlayback 前台服务与唤醒锁，再通知 <audio> 起播：
+    // <audio> 起播后由 WebView AudioFocusDelegate 向系统申请音频焦点，此时本应用已有前台服务（满足 Android 15+ 限制）
+    state = state.copy(playing = true, explicitPause = false)
+    val fgOk = enterForeground()
     acquireWakeLock()
-    requestAudioFocus()
-    state = state.copy(playing = true)
-    enterForeground()
+    if (!fgOk) startFgRetryChain()
     refreshMediaSession()
     refreshNotification()
     sendToJs("play", 0.0)
   }
 
   private fun userPause() {
-    resumeOnFocusGain = false
-    focusTransientPaused = false
+    if (webViewRef == null) { stopEverything(); return }
     inTrackTransition = false
     handler.removeCallbacks(transitionTimeoutRunnable)
-    state = state.copy(playing = false)
+    handler.removeCallbacks(focusHoldTimeoutRunnable)
+    handler.removeCallbacks(fgRetryRunnable)
+    fgRetryCount = 0
+    state = state.copy(playing = false, explicitPause = true)
+    releaseWakeLock()
     refreshMediaSession()
     refreshNotification()
     scheduleDowngrade()
@@ -442,11 +543,13 @@ class MtMediaService : Service() {
   }
 
   private fun userNext() {
+    if (webViewRef == null) { stopEverything(); return }
     if (state.playing) handler.removeCallbacks(downgradeRunnable)
     sendToJs("next", 0.0)
   }
 
   private fun userPrev() {
+    if (webViewRef == null) { stopEverything(); return }
     if (state.playing) handler.removeCallbacks(downgradeRunnable)
     sendToJs("prev", 0.0)
   }
@@ -454,13 +557,14 @@ class MtMediaService : Service() {
   private fun stopEverything() {
     isStopped = true
     inTrackTransition = false
-    focusTransientPaused = false
+    fgRetryCount = 0
     handler.removeCallbacks(downgradeRunnable)
+    handler.removeCallbacks(focusHoldTimeoutRunnable)
+    handler.removeCallbacks(fgRetryRunnable)
     handler.removeCallbacks(transitionTimeoutRunnable)
-    state = state.copy(playing = false)
-    resumeOnFocusGain = false
+    handler.removeCallbacks(pendingWebViewRecheck)
+    state = state.copy(playing = false, explicitPause = true)
     releaseWakeLock()
-    abandonAudioFocus()
     sendToJs("pause", 0.0)
     try { mediaSession.setPlaybackState(buildPlaybackState()) } catch (_: Throwable) {}
     try { mediaSession.setActive(false) } catch (_: Throwable) {}
@@ -478,9 +582,38 @@ class MtMediaService : Service() {
     handler.postDelayed(downgradeRunnable, PAUSE_DOWNGRADE_MS)
   }
 
+  private fun startFgRetryChain() {
+    handler.removeCallbacks(fgRetryRunnable)
+    fgRetryCount = 1 // 记作：t=0 首次已尝试，接下来 t=3/6/9/12/15s 为第 1..5 次重试（共 5 次重试上限）
+    handler.postDelayed(fgRetryRunnable, FG_RETRY_INTERVAL_MS)
+  }
+
+  private fun performDowngrade() {
+    handler.removeCallbacks(downgradeRunnable)
+    handler.removeCallbacks(focusHoldTimeoutRunnable)
+    handler.removeCallbacks(fgRetryRunnable)
+    fgRetryCount = 0
+    if (isInForeground) {
+      isInForeground = false
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          stopForeground(Service.STOP_FOREGROUND_DETACH)
+        } else {
+          stopForeground(false)
+        }
+      } catch (_: Throwable) {}
+    }
+    releaseWakeLock()
+    refreshMediaSession()
+    refreshNotification()
+  }
+
   // ===== 前台服务 / 唤醒锁 / 音频焦点 =====
 
-  private fun enterForeground() {
+  // 返回 true 表示本次 startForeground 确实成功（isInForeground 才为 true）；
+  // 返回 false 表示被系统拒绝（如 Android 12+ 后台非豁免启动抛 ForegroundServiceStartNotAllowedException），绝不伪造前台状态。
+  // 注意：本函数只建立/更新前台服务身份，不直接获取 WakeLock；WakeLock 由调用方按播放/切歌/暂停状态决定。
+  private fun enterForeground(): Boolean {
     ensureNotificationChannel()
     try {
       val notif = buildNotification()
@@ -490,15 +623,18 @@ class MtMediaService : Service() {
         startForeground(NOTIF_ID, notif)
       }
       isInForeground = true
+      return true
     } catch (t: Throwable) {
       // 兜底再试一次两参重载，绝不让前台异常把主进程带崩
-      try {
+      return try {
         startForeground(NOTIF_ID, buildNotification())
         isInForeground = true
-      } catch (_: Throwable) {}
+        true
+      } catch (_: Throwable) {
+        isInForeground = false
+        false
+      }
     }
-    acquireWakeLock()
-    if (state.playing) requestAudioFocus()
   }
 
   @SuppressLint("WakelockTimeout")
@@ -519,96 +655,14 @@ class MtMediaService : Service() {
     } catch (_: Throwable) {}
   }
 
-  private fun buildAudioAttributes(): AudioAttributes {
-    return AudioAttributes.Builder()
-      .setUsage(AudioAttributes.USAGE_MEDIA)
-      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-      .build()
-  }
-
-  private fun requestAudioFocus() {
-    val am = audioManager ?: return
-    try {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-          .setAudioAttributes(buildAudioAttributes())
-          .setAcceptsDelayedFocusGain(true)
-          .setOnAudioFocusChangeListener(focusListener, handler)
-          .build()
-          .also { audioFocusRequest = it }
-        val res = am.requestAudioFocus(req)
-        when (res) {
-          AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> { audioFocusHeld = true; resumeOnFocusGain = false }
-          AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
-            audioFocusHeld = false
-            resumeOnFocusGain = true
-            sendToJs("pause", 0.0)
-          }
-          else -> { /* 请求失败不主动打断 Web 播放，保持降级容错 */ }
-        }
-      } else {
-        val res = am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        audioFocusHeld = res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-      }
-    } catch (_: Throwable) {}
-  }
-
-  private fun abandonAudioFocus() {
-    val am = audioManager ?: return
-    try {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
-      } else {
-        am.abandonAudioFocus(focusListener)
-      }
-    } catch (_: Throwable) {}
-    audioFocusHeld = false
-  }
-
-  private fun handleAudioFocusChange(change: Int) {
-    when (change) {
-      AudioManager.AUDIOFOCUS_GAIN -> {
-        audioFocusHeld = true
-        val wasTransientPaused = focusTransientPaused
-        focusTransientPaused = false
-        sendToJs("unduck", 0.0)
-        if (resumeOnFocusGain) {
-          resumeOnFocusGain = false
-          userPlay()
-        } else if (wasTransientPaused && !state.playing) {
-          // 短暂丢失前本来就是暂停态：焦点已归还但无需续播，正常走防抖降级释放唤醒锁
-          scheduleDowngrade()
-        }
-      }
-      AudioManager.AUDIOFOCUS_LOSS -> {
-        audioFocusHeld = false
-        resumeOnFocusGain = false
-        focusTransientPaused = false
-        inTrackTransition = false
-        handler.removeCallbacks(transitionTimeoutRunnable)
-        // 永久失去焦点（别的音乐 App 开唱）：交给前端暂停，走正常降级并释放焦点
-        state = state.copy(playing = false)
-        refreshMediaSession()
-        refreshNotification()
-        scheduleDowngrade()
-        sendToJs("pause", 0.0)
-      }
-      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-        // 来电/语音助手等短暂抢占：只暂停播放，绝不 scheduleDowngrade、绝不 abandonAudioFocus。
-        // 不 abandon 焦点系统才会在来电结束后回发 AUDIOFOCUS_GAIN；前台与唤醒锁保留，重播链路不被 3 秒降级打断
-        resumeOnFocusGain = state.playing || inTrackTransition
-        focusTransientPaused = true
-        state = state.copy(playing = false)
-        refreshMediaSession()
-        refreshNotification()
-        sendToJs("pause", 0.0)
-      }
-      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-        sendToJs("duck", 0.0)
-      }
-      else -> {}
-    }
-  }
+  // ===== 音频焦点说明 =====
+  // 音频由 WebView 内 <audio> 播放，WebView 自带的 AudioFocusDelegate 已为 <audio> 申请系统焦点并处理
+  // 来电/其他 App 抢占导致的暂停、闪避与恢复。原生侧不再申请/放弃系统焦点，避免与 WebView 形成两个不同
+  // clientId 的焦点请求者在同一进程互抢焦点（互踢触发 LOSS / DELAYED 后误发 pause 停掉正在播放的音频）。
+  // 外部抢焦点暂停 <audio> 时，前端 audio.onpause 回流 playing=false 且 explicitPause=false（非用户显式暂停），
+  // 本服务更新 MediaSession/通知为暂停外观、释放 WakeLock，但不执行 3 秒降级（保持前台身份最长 15 分钟，通知 ongoing 合规）；
+  // 焦点归还后 WebView AudioFocusDelegate 自动恢复 <audio>，onplay 回流 playing=true 时服务仍在前台，直接 acquireWakeLock 续播。
+  // 仅用户显式暂停（explicitPause=true）或自然播完才在 3 秒防抖后 stopForeground(DETACH) 降级。
 
   // ===== MediaSession 与通知 =====
 
@@ -714,7 +768,7 @@ class MtMediaService : Service() {
       .setVisibility(Notification.VISIBILITY_PUBLIC)
       .setOnlyAlertOnce(true)
       .setShowWhen(false)
-      .setOngoing(state.playing)
+      .setOngoing(state.playing || isInForeground)
       .setCategory(Notification.CATEGORY_TRANSPORT)
 
     if (artBitmap != null && artBitmapUrl == state.cover) {

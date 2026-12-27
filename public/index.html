@@ -507,6 +507,151 @@ html.android.app-hidden #app,html.android.app-hidden #veil{visibility:hidden}
 html.android.app-hidden #bg,html.android.app-hidden #bg2{display:none;filter:none!important;-webkit-filter:none!important;transform:none!important}
 html.android.app-hidden .glass,html.android.app-hidden .addbtn,html.android.app-hidden #sheet,html.android.app-hidden #updateBanner{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.android.app-hidden .wc,html.android.app-hidden #bg,html.android.app-hidden #bg2{will-change:auto!important}
+/*@@CW-CSS-BEGIN@@*/
+/* ===== Click Wheel 模式（仅 Android / iOS 端 index.html 挂载；普通模式样式规则不改） ===== */
+body.cw-on:not(.cw-suspend) #switchStage{display:none!important}
+/* Android 后台释放（§2.5.3）：与 #app 同步隐藏 CW 层并卸掉 CW 毛玻璃与合成层提升，回前台移除 .app-hidden 自动恢复 */
+html.android.app-hidden #cwRoot{visibility:hidden!important}
+html.android.app-hidden #cwScreen,html.android.app-hidden #cwWheel,html.android.app-hidden #cwCenter{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.android.app-hidden .cwAnimTile{will-change:auto!important}
+body.cw-on:not(.cw-suspend) #app{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+body.cw-on:not(.cw-suspend) #app *{pointer-events:none!important}
+#uiModeRow{cursor:default;padding:14px 20px 16px;flex-direction:column;align-items:stretch;gap:10px}
+#uiModeRow:active{background:transparent}
+#uiModeRow .uiModeSeg{display:flex;gap:6px;margin-top:0;background:rgba(255,255,255,.08);border-radius:12px;padding:3px}
+#uiModeRow .uimodeBtn{flex:1;border:0;background:transparent;color:var(--label2);font-family:inherit;font-size:13px;font-weight:600;padding:8px 4px;border-radius:9px;cursor:pointer;transition:background .2s,color .2s;white-space:nowrap}
+#uiModeRow .uimodeBtn.on{background:#fff;color:#1b151c;font-weight:700}
+#cwRoot{
+  --cw-wheel:min(262px, 68vw);
+  position:fixed;top:0;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;z-index:6;display:none;
+  flex-direction:column;box-sizing:border-box;color:var(--label);
+  padding:calc(14px + var(--sat, env(safe-area-inset-top, 0px))) max(20px, env(safe-area-inset-right, 0px)) calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))) max(20px, env(safe-area-inset-left, 0px));
+}
+body.cw-on:not(.cw-suspend) #cwRoot{display:flex}
+#cwScreen{
+  flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:24px;
+  background:rgba(255,255,255,.10);backdrop-filter:blur(26px) saturate(1.4);-webkit-backdrop-filter:blur(26px) saturate(1.4);
+  border:1px solid rgba(255,255,255,.13);box-shadow:0 14px 38px rgba(0,0,0,.20);
+}
+#cwBar{flex:none;height:44px;display:flex;align-items:center;justify-content:center;position:relative;padding:0 44px;border-bottom:1px solid rgba(255,255,255,.12)}
+#cwBarTitle{font-size:15.5px;font-weight:700;letter-spacing:-.15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#cwBarBack{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:rgba(255,255,255,.88);font-family:inherit;font-size:25px;line-height:1;padding:4px 10px;cursor:pointer}
+#cwBarBack.hide{visibility:hidden;pointer-events:none}
+#cwBarPos{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--label2);font-variant-numeric:tabular-nums;pointer-events:none}
+#cwBarPos:empty{display:none}
+#cwListView{flex:1 1 auto;min-height:0;display:none;flex-direction:column;padding:4px 0}
+#cwListBox{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:relative}
+#cwListBox::-webkit-scrollbar{display:none}
+#cwListInner{position:relative;width:100%}
+#cwListTop,#cwListBottom{width:1px;height:0;pointer-events:none}
+.cwRow{height:50px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:5px 16px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;color:var(--label)}
+.cwRow:active{background:rgba(255,255,255,.08)}
+.cwRow.on{background:#fff;color:#141414}
+.cwRow.on:active{background:#fff}
+.cwRowT{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.cwRowT b{font-size:15.5px;line-height:1.22;font-weight:600;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit}
+.cwRowT span{display:block;margin-top:2px;font-size:11.5px;line-height:1.2;color:rgba(255,255,255,.64);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cwRowT span:empty{display:none}
+.cwRow.on .cwRowT span{color:rgba(20,20,20,.62)}
+.cwRowR{flex:none;max-width:38%;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;text-align:right}
+.cwRowR .chev{font-size:19px;font-weight:400;letter-spacing:0}
+.cwRow.on .cwRowR{color:#141414}
+.cwEmpty{padding:36px 22px;text-align:center;font-size:13.5px;line-height:1.7;color:rgba(255,255,255,.78);cursor:default}
+.cwEmpty.err{cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+#cwNpView{flex:1 1 auto;min-height:0;display:none;flex-direction:column}
+#cwCoverPane{flex:1 1 auto;min-height:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:8px 14px 0}
+#cwCoverStage{position:relative;width:min(208px, calc(var(--cw-wheel) * .76), 29dvh);aspect-ratio:1/1;border-radius:16px;flex:none}
+#cwCoverImg,.cwAnimTile{position:absolute;inset:0;width:100%;height:100%;border-radius:16px;object-fit:cover;display:block;background:rgba(255,255,255,.10);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+#cwCoverImg{z-index:1}
+.cwAnimTile{will-change:transform,opacity;pointer-events:none}
+.cwAnimTile.cwOld{z-index:2}
+.cwAnimTile.cwNew{z-index:3}
+#cwMetaBlock{margin-top:12px;width:100%;max-width:330px;text-align:center;flex:none}
+#cwSongName{font-size:18px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cwSongSub{margin-top:5px;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
+#cwArtist{font-size:12.5px;color:rgba(255,255,255,.74);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#cwQuality{flex:none;max-width:52%;font-size:10.5px;line-height:1.45;padding:1px 7px;border-radius:99px;background:rgba(255,255,255,.16);color:rgba(255,255,255,.94);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px}
+#cwProgress{flex:none;padding:4px 16px 10px}
+.cwBar{height:4px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden;position:relative;touch-action:none;cursor:pointer}
+.cwBar i{position:absolute;inset:0;border-radius:inherit;background:#fff;transform-origin:0 50%;transform:scaleX(0);display:block;pointer-events:none}
+#cwProgress.scrubbing .cwBar{box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+.cwTimes{margin-top:5px;display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.7);font-variant-numeric:tabular-nums}
+#cwLyricPane{flex:1 1 auto;min-height:0;display:none;flex-direction:column;padding:4px 10px 0}
+#cwLyricMini{flex:none;padding:2px 6px 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:rgba(255,255,255,.72)}
+#cwLyricMini b{font-weight:600;color:#fff;margin-right:6px}
+#cwLyricsBox{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;position:relative;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#cwLyricsBox::-webkit-scrollbar{display:none}
+#cwLyricsInner{display:flex;flex-direction:column;gap:11px;padding:60px 6px 80px}
+#cwLyricsInner p{margin:0;text-align:center;font-size:15.5px;line-height:1.38;font-weight:500;color:#fff;opacity:.34;transform:scale(.96);transition:opacity .26s ease,transform .32s cubic-bezier(.32,.72,0,1);padding:1px 4px}
+#cwLyricsInner p.on{opacity:1;transform:scale(1.12);font-weight:700}
+#cwLyricsInner p .lc{opacity:1}
+#cwLyricsInner p.on .lc{opacity:.38;transition:opacity .16s linear}
+#cwLyricsInner p.on .lc.lit{opacity:1}
+#cwLyricsInner .cwLyricState{font-size:14px!important;opacity:.72!important;transform:none!important;font-weight:500!important;padding:20px 8px!important}
+#cwLyricsInner .cwLyricState.cwRetryable{cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+#cwInfoView{flex:1 1 auto;min-height:0;display:none;flex-direction:column;overflow-y:auto;padding:12px 16px 14px;text-align:center;scrollbar-width:none}
+#cwInfoView::-webkit-scrollbar{display:none}
+.cwAboutBrand{font-size:26px;font-weight:800;letter-spacing:-.5px;margin-top:6px}
+.cwAboutSub{font-size:13px;color:var(--label2);margin-top:6px;line-height:1.7}
+.cwTipBox{margin-top:16px;text-align:left;font-size:12.5px;line-height:1.75;color:rgba(255,255,255,.86);background:rgba(255,255,255,.08);border-radius:16px;padding:12px 14px}
+.cwQrImgWrap{margin:6px auto 10px;width:min(188px,48vw);height:min(188px,48vw);border-radius:18px;background:rgba(255,255,255,.94);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.2)}
+#cwQrImg{width:100%;height:100%;object-fit:contain;display:block;background:#fff}
+#cwQrStatus{font-size:14px;font-weight:700;margin-bottom:8px}
+#cwQrHint{font-size:12.5px;color:var(--label2);line-height:1.6;min-height:20px}
+.cwQrBtn{display:inline-block;margin-top:12px;padding:8px 18px;border-radius:99px;background:rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.cwQrBtn:active{background:rgba(255,255,255,.26)}
+#cwWheelWrap{flex:none;display:flex;justify-content:center;align-items:center;padding-top:12px}
+#cwWheel{
+  position:relative;width:var(--cw-wheel);height:var(--cw-wheel);border-radius:50%;box-sizing:border-box;
+  background:rgba(255,255,255,.15);backdrop-filter:blur(28px) saturate(1.5);-webkit-backdrop-filter:blur(28px) saturate(1.5);
+  border:1px solid rgba(255,255,255,.17);box-shadow:0 14px 36px rgba(0,0,0,.26);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+}
+.cwWBtn{position:absolute;border:0;background:transparent;color:rgba(255,255,255,.93);font-family:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;text-shadow:0 1px 4px rgba(0,0,0,.22);transition:transform .14s ease}
+.cwWBtn svg{width:24px;height:24px;fill:currentColor;display:block;pointer-events:none}
+.cwWBtn:focus-visible,#cwCenter:focus-visible,#cwBarBack:focus-visible{outline:2px solid rgba(255,255,255,.75);outline-offset:2px}
+.cwWMenu{top:8.5%;left:50%;transform:translateX(-50%);font-size:calc(var(--cw-wheel) * .058);font-weight:800;letter-spacing:.8px;padding:6px 12px;border-radius:99px}
+.cwWPrev{left:7%;top:50%;width:38px;height:38px;margin-top:-19px}
+.cwWNext{right:7%;top:50%;width:38px;height:38px;margin-top:-19px}
+.cwWPlay{bottom:8%;left:50%;width:42px;height:34px;margin-left:-21px}
+.cwWPrev.pressing{transform:scale(.86)}
+.cwWNext.pressing{transform:scale(.86)}
+.cwWPlay.pressing{transform:scale(.88)}
+.cwWMenu.pressing{transform:translateX(-50%) scale(.9)}
+#cwCenter{
+  position:absolute;left:50%;top:50%;width:37.4%;height:37.4%;transform:translate(-50%,-50%);border-radius:50%;
+  border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.24);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;padding:0;transition:transform .15s var(--ease),background .15s ease;
+}
+#cwCenter.pressing{transform:translate(-50%,-50%) scale(.95);background:rgba(255,255,255,.34)}
+@media (max-height:640px){
+  #cwRoot{padding-top:calc(8px + var(--sat, env(safe-area-inset-top, 0px)))}
+  #cwBar{height:38px}
+  #cwWheelWrap{padding-top:8px}
+  #cwCoverStage{width:min(168px, calc(var(--cw-wheel) * .68), 25dvh)}
+  #cwMetaBlock{margin-top:8px}
+  #cwSongName{font-size:16.5px}
+  #cwLyricsInner{gap:9px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #cwRoot{
+    --cw-wheel:min(224px, 36vw, 80dvh);
+    flex-direction:row;align-items:center;gap:14px;
+    padding:calc(8px + var(--sat, env(safe-area-inset-top, 0px))) max(14px, env(safe-area-inset-right, 0px)) calc(8px + var(--sab, env(safe-area-inset-bottom, 0px))) max(14px, env(safe-area-inset-left, 0px));
+  }
+  #cwScreen{height:100%;flex:1 1 auto;min-width:0}
+  #cwWheelWrap{padding-top:0;flex:none;align-self:center}
+  #cwBar{height:34px}
+  #cwListView{padding:2px 0}
+  .cwRow{padding:4px 12px}
+  #cwCoverStage{width:min(112px, 30dvh)}
+  #cwMetaBlock{margin-top:6px}
+  #cwSongName{font-size:15px}
+  #cwSongSub{margin-top:2px}
+  #cwProgress{padding:2px 12px 6px}
+  #cwLyricMini{display:none}
+}
+/*@@CW-CSS-END@@*/
 </style>
 </head>
 <body>
@@ -565,15 +710,22 @@ html.android.app-hidden .wc,html.android.app-hidden #bg,html.android.app-hidden 
     <div class="back enterItem" id="settingsBack">‹ 返回</div>
     <div class="mtitle enterItem" style="margin-top:10px">设置</div>
     <div class="menu glass group enterItem">
+      <div class="mrow" id="uiModeRow">
+        <div class="t"><b>界面模式</b><span>普通模式 / Click Wheel 模式</span></div>
+        <div class="uiModeSeg" role="group" aria-label="界面模式">
+          <button type="button" class="uimodeBtn on" data-uimode="normal">普通模式</button>
+          <button type="button" class="uimodeBtn" data-uimode="clickwheel">Click Wheel 模式</button>
+        </div>
+      </div>
       <div class="mrow"><div class="t"><b>网易云账号</b><span id="accountState">未登录，歌单无法同步</span></div></div>
       <div class="mrow" id="qualityRow"><div class="t"><b>播放音质</b><span id="qualityState">标准</span></div><div class="arr">›</div></div>
       <div id="qualityList" style="display:none"></div>
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.0
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.1
       </div>
-      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.0</span></div><div class="arr">›</div></div>
+      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.1</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
     </div>
     <div id="qrBox" style="display:none;text-align:center;margin-top:28px">
@@ -618,6 +770,55 @@ html.android.app-hidden .wc,html.android.app-hidden #bg,html.android.app-hidden 
     <div class="tab" id="tabMine">我的</div>
   </div>
 </div>
+  <!--@@CW-ROOT-BEGIN@@-->
+  <div id="cwRoot" aria-label="Click Wheel 模式">
+    <div id="cwScreen">
+      <div id="cwBar">
+        <button type="button" id="cwBarBack" class="hide" aria-label="返回上一级">‹</button>
+        <div id="cwBarTitle">MT Music</div>
+        <span id="cwBarPos"></span>
+      </div>
+      <div id="cwListView">
+        <div id="cwListBox" role="listbox" aria-label="Click Wheel 列表">
+          <div id="cwListInner">
+            <div id="cwListTop"></div>
+            <div id="cwListRows"></div>
+            <div id="cwListBottom"></div>
+          </div>
+        </div>
+      </div>
+      <div id="cwNpView">
+        <div id="cwCoverPane">
+          <div id="cwCoverStage"><img id="cwCoverImg" alt="" aria-hidden="true" decoding="async" style="visibility:hidden"></div>
+          <div id="cwMetaBlock">
+            <div id="cwSongName">MT Music</div>
+            <div id="cwSongSub"><span id="cwArtist">选择歌曲开始播放</span><span id="cwQuality">音质 · 待播放</span></div>
+          </div>
+        </div>
+        <div id="cwLyricPane">
+          <div id="cwLyricMini"><b id="cwLyricTitle"></b><span id="cwLyricArtist"></span></div>
+          <div id="cwLyricsBox" aria-label="歌词"><div id="cwLyricsInner"></div></div>
+        </div>
+        <div id="cwProgress">
+          <div class="cwBar" id="cwBarTrack" aria-label="播放进度"><i id="cwBarFill"></i></div>
+          <div class="cwTimes"><span id="cwTimeNow">0:00</span><span id="cwTimeLeft">-0:00</span></div>
+        </div>
+      </div>
+      <div id="cwInfoView">
+        <div id="cwInfoBody"></div>
+      </div>
+    </div>
+    <div id="cwWheelWrap">
+      <div id="cwWheel" role="group" aria-label="Click Wheel 转轮">
+        <button type="button" class="cwWBtn cwWMenu" data-cwbtn="menu" aria-label="MENU">MENU</button>
+        <button type="button" class="cwWBtn cwWPrev" data-cwbtn="prev" aria-label="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button type="button" class="cwWBtn cwWNext" data-cwbtn="next" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+        <button type="button" class="cwWBtn cwWPlay" data-cwbtn="play" aria-label="播放或暂停"><svg id="cwIconPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><svg id="cwIconPause" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></button>
+        <button type="button" id="cwCenter" data-cwbtn="center" aria-label="确认"></button>
+      </div>
+    </div>
+  </div>
+  <!--@@CW-ROOT-END@@-->
 <div id="updateBanner" class="glass"><div class="ub-t"><b id="ubTitle">发现新版本</b><span id="ubSub"></span></div><div class="ub-actions"><button id="ubClose" aria-label="关闭更新提示"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><button id="ubBtn">更新</button></div></div>
 <div class="toast" id="toast"></div>
 <div id="sheetMask"></div>
@@ -860,7 +1061,7 @@ async function keepAlive(){
   }
 }
 keepAlive();
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 // 应用内更新检查：各端只看各端新仓库（旧统一仓库 MT-MUSIC 与旧 v* 标签不再使用）
 const UPDATE_REPOS = { android: 'ggl3322/MT-MUSIC-Android', ios: 'ggl3322/MT-MUSIC-iOS', windows: 'ggl3322/MT-MUSIC-Windows' };
 // 下载线路：国内加速优先；GitHub 原站放最后。下载交给系统浏览器，App 内不再跳 GitHub 错误页
@@ -3566,6 +3767,1304 @@ setTimeout(scheduleLikedPrefetch, 1200);
 const prefetchHot = () => { if(!hotData && !hotPromise) fetchHot(); };
 if('requestIdleCallback' in window) requestIdleCallback(prefetchHot, { timeout: 1200 });
 else setTimeout(prefetchHot, 600);
+</script>
+<script>
+/*@@CW-JS-BEGIN@@*/
+/* ===== Click Wheel 模式（独立挂载层：仅通过既有公共入口 playSong / stepNow / seekTo / #playBtn.click 驱动播放） ===== */
+(function(){
+  const LS_MODE = 'mt-ui-mode', LS_SOUND = 'mt-cw-sound', LS_HAPTIC = 'mt-cw-haptic';
+  const ROW_H = 50, WIN_SIZE = 36, STEP_RAD = Math.PI / 12, SCRUB_SEC = 3;
+  const wheelEl = $('cwWheel'), centerEl = $('cwCenter'), listBoxEl = $('cwListBox'), listRowsEl = $('cwListRows');
+  const lyricsBoxEl = $('cwLyricsBox'), lyricsInnerEl = $('cwLyricsInner');
+
+  let cwSoundOn = cwReadFlag(LS_SOUND, true), cwHapticOn = cwReadFlag(LS_HAPTIC, true);
+  let cwView = { kind: 'main' }, cwItems = [], cwListState = 'ready', cwEmptyText = '';
+  let cwLoadSeq = 0, cwListKey = 'init', cwWinDirty = true, cwWinStart = 0, cwWinEnd = 0;
+  const cwSavedSel = Object.create(null);
+  let cwNpMode = 'cover';
+  let cwRaf = 0, cwLastSlowAt = 0, cwLastFrameAt = 0;
+  let cwSeenSongKey = null, cwDisplayedCover = '', cwLastSongId = null, cwLastQIndex = -1;
+  let cwLastPlaying = null, cwLastQualityText = '', cwLastBarP = -1, cwLastNowText = '', cwLastLeftText = '', cwLastMainNpSub = null;
+  let cwScrubUntil = 0, cwAnim = null, cwAnimTimer = 0, cwAnimSeq = 0;
+  let cwLyricForId = null, cwLyricSourceRef = null, cwLyricRequestedId = null, cwLyricReqAt = 0;
+  let cwLyricSawActive = false, cwLyricAutoRetriedForId = null, cwLyricLastReqAt = 0;
+  let cwLyricEls = [], cwLastLyricIdx = -2, cwLastLightAt = 0, cwLyricTouchAt = 0, cwLyricStateKey = '';
+  let cwAudioCtx = null, cwLastClickAt = 0, cwDrag = null, cwSuppressClickUntil = 0;
+  let cwSettingsSig = '', cwLastSettingsCheckAt = 0, cwLastLikedReconcileAt = 0;
+  let cwQrHadShown = false, cwBarDragging = null;
+
+  // ---------- 本地存储与通用小工具 ----------
+  function cwReadFlag(k, def){
+    try { const v = localStorage.getItem(k); if(v === '0') return false; if(v === '1') return true; } catch(e){}
+    return def;
+  }
+  function cwWriteLS(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+  function cwGetUiMode(){
+    try { const v = localStorage.getItem(LS_MODE); if(v === 'clickwheel' || v === 'cw') return 'clickwheel'; } catch(e){}
+    return 'normal';
+  }
+  function cwHasCookie(){ try { return !!localStorage.getItem('mt-cookie'); } catch(e){ return false; } }
+  function cwVisuallyOn(){ return document.body.classList.contains('cw-on') && !document.body.classList.contains('cw-suspend'); }
+  function cwReduceMotion(){
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e){ return false; }
+  }
+  function cwArtistOf(s){
+    if(!s) return '';
+    if(typeof s.artists === 'string' && s.artists) return s.artists;
+    const raw = Array.isArray(s.artists) ? s.artists : (Array.isArray(s.ar) ? s.ar : null);
+    if(raw) return raw.map(a => (a && a.name) || '').filter(Boolean).join(' / ') || s.artist || '';
+    return s.artist || '';
+  }
+  function cwDurText(t){
+    const ms = (t && (t.duration || t.durationMs)) || 0;
+    return ms > 0 ? fmt(ms / 1000) : '';
+  }
+  function cwSongKey(){
+    const s = current;
+    return s ? (String(s.id) + '|' + (s.name || '') + '|' + (s.cover || '')) : '';
+  }
+
+  // ---------- 咔哒声（WebAudio 短音，不触碰 <audio>）与轻震动 ----------
+  function cwEnsureAudio(){
+    try {
+      // 不在非用户手势（如冷启动自动进 CW、后台切回）里创建/恢复 AudioContext，避免浏览器自动播放警告
+      if(navigator.userActivation && !navigator.userActivation.isActive) return cwAudioCtx;
+      if(!cwAudioCtx){
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if(!AC) return null;
+        cwAudioCtx = new AC();
+      }
+      if(cwAudioCtx.state === 'suspended') cwAudioCtx.resume().catch(() => {});
+      return cwAudioCtx;
+    } catch(e){ return null; }
+  }
+  function cwClick(force){
+    if(!cwSoundOn && !force) return;
+    const nowMs = performance.now();
+    if(nowMs - cwLastClickAt < 22) return;
+    cwLastClickAt = nowMs;
+    try {
+      const ctx = cwEnsureAudio();
+      if(!ctx || ctx.state !== 'running') return;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2100, t0);
+      osc.frequency.exponentialRampToValueAtTime(980, t0 + 0.011);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.15, t0 + 0.0015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.013);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch(e){} };
+      osc.start(t0);
+      osc.stop(t0 + 0.016);
+    } catch(e){}
+  }
+  function cwHaptic(ms){
+    if(!cwHapticOn) return;
+    try { if(typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch(e){}
+  }
+
+  // ---------- 列表项构造 ----------
+  function cwSelKey(v){
+    if(!v) return '';
+    switch(v.kind){
+      case 'main': return 'main';
+      case 'daily': return 'daily';
+      case 'liked': return 'liked';
+      case 'playlists': return 'playlists';
+      case 'playlist': return 'playlist:' + v.id;
+      case 'settings': return 'settings';
+      case 'uiMode': return 'uiMode';
+      case 'quality': return 'quality';
+      default: return '';
+    }
+  }
+  function cwMainItems(){
+    return [
+      { type: 'nav', target: 'daily', title: '每日推荐', right: '›' },
+      { type: 'nav', target: 'liked', title: '我喜欢的音乐', right: '›' },
+      { type: 'nav', target: 'playlists', title: '我的歌单', right: '›' },
+      { type: 'nav', target: 'np', title: '正在播放', sub: current && current.name ? current.name : '', right: '›' },
+      { type: 'nav', target: 'settings', title: '设置', right: '›' }
+    ];
+  }
+  function cwSettingsItems(){
+    const q = QUALITIES.find(x => x.level === currentQuality()) || QUALITIES[0] || { name: '标准' };
+    const acct = $('accountState') ? $('accountState').textContent.trim() : '';
+    const upd = $('updateState') ? $('updateState').textContent.trim() : '';
+    return [
+      { type: 'set', key: 'uimode', title: '界面模式', sub: '普通模式 / Click Wheel 模式', right: '›' },
+      { type: 'set', key: 'sound', title: '咔哒声', right: cwSoundOn ? '开' : '关' },
+      { type: 'set', key: 'haptic', title: '震动', right: cwHapticOn ? '开' : '关' },
+      { type: 'set', key: 'quality', title: '播放音质', sub: '当前：' + q.name, right: '›' },
+      { type: 'set', key: 'account', title: '网易云账号', sub: acct || '扫码登录 / 账号状态', right: '›' },
+      { type: 'set', key: 'about', title: '关于', right: '›' },
+      { type: 'set', key: 'update', title: '检查更新', sub: upd || ('版本 ' + APP_VERSION), right: '›' }
+    ];
+  }
+  function cwSettingsSignature(){
+    const acct = $('accountState') ? $('accountState').textContent.trim() : '';
+    const upd = $('updateState') ? $('updateState').textContent.trim() : '';
+    return [currentQuality(), acct, upd, cwSoundOn ? 1 : 0, cwHapticOn ? 1 : 0].join('|');
+  }
+  function cwUiModeItems(){
+    const cur = cwGetUiMode();
+    return [
+      { type: 'uimode', value: 'normal', title: '普通模式', right: cur === 'normal' ? '✓' : '' },
+      { type: 'uimode', value: 'clickwheel', title: 'Click Wheel 模式', right: cur === 'clickwheel' ? '✓' : '' }
+    ];
+  }
+  function cwQualityItems(){
+    const cur = currentQuality();
+    return QUALITIES.map(q => ({ type: 'quality', level: q.level, title: q.name, sub: q.desc || '', right: q.level === cur ? '✓' : '' }));
+  }
+
+  // ---------- 视图导航与生命周期 ----------
+  function cwTitleOf(v){
+    switch(v.kind){
+      case 'main': return 'MT Music';
+      case 'daily': return '每日推荐';
+      case 'liked': return '我喜欢的音乐';
+      case 'playlists': return '我的歌单';
+      case 'playlist': return v.title || '歌单详情';
+      case 'np': return '正在播放';
+      case 'settings': return '设置';
+      case 'uiMode': return '界面模式';
+      case 'quality': return '播放音质';
+      case 'about': return '关于';
+      case 'qr': return '网易云账号';
+      default: return 'MT Music';
+    }
+  }
+  function cwIsListView(v){
+    return v && ['main', 'daily', 'liked', 'playlists', 'playlist', 'settings', 'uiMode', 'quality'].indexOf(v.kind) >= 0;
+  }
+  function cwBackTarget(v){
+    switch(v.kind){
+      case 'playlist': return { kind: 'playlists', _mode: 'back' };
+      case 'uiMode': case 'quality': case 'about': case 'qr':
+        return { kind: 'settings', _mode: 'back' };
+      case 'daily': case 'liked': case 'playlists': case 'settings': case 'np':
+        return { kind: 'main', _mode: 'back' };
+      default: return null;
+    }
+  }
+  function cwNavigate(v, mode){
+    mode = mode || 'fresh';
+    if(cwView && cwSelKey(cwView)) cwSavedSel[cwSelKey(cwView)] = cwView.sel || 0;
+    cwLoadSeq++; // 立即使旧视图未完成的异步加载失去提交资格
+    cwCleanupAnim();
+    cwView = v;
+    cwListState = 'ready'; cwEmptyText = ''; cwItems = [];
+    cwListKey = v.kind + ':' + (v.id || '') + ':' + cwLoadSeq;
+    cwWinDirty = true; cwWinStart = 0; cwWinEnd = 0;
+
+    const key = cwSelKey(v);
+    const saved = (mode === 'back' && key && cwSavedSel[key] != null) ? cwSavedSel[key] : 0;
+    v.sel = Math.max(0, saved || 0);
+    if(mode === 'fresh' && v._sel != null) v.sel = v._sel;
+
+    $('cwBarTitle').textContent = cwTitleOf(v);
+    $('cwBarBack').classList.toggle('hide', v.kind === 'main');
+
+    const isList = cwIsListView(v);
+    const isNp = v.kind === 'np';
+    const isInfo = v.kind === 'about' || v.kind === 'qr';
+    $('cwListView').style.display = isList ? 'flex' : 'none';
+    $('cwNpView').style.display = isNp ? 'flex' : 'none';
+    $('cwInfoView').style.display = isInfo ? 'flex' : 'none';
+    $('cwBarPos').textContent = '';
+
+    if(isList){
+      if(v.kind === 'main'){ cwItems = cwMainItems(); cwLastMainNpSub = current && current.name ? current.name : ''; }
+      else if(v.kind === 'settings'){ cwItems = cwSettingsItems(); cwSettingsSig = cwSettingsSignature(); }
+      else if(v.kind === 'uiMode'){
+        cwItems = cwUiModeItems();
+        if(mode === 'fresh') v.sel = Math.max(0, cwItems.findIndex(x => x.value === cwGetUiMode()));
+      } else if(v.kind === 'quality'){
+        cwItems = cwQualityItems();
+        if(mode === 'fresh') v.sel = Math.max(0, cwItems.findIndex(x => x.level === currentQuality()));
+      }
+      cwRenderList(true);
+      if(v.kind === 'daily' || v.kind === 'liked' || v.kind === 'playlists' || v.kind === 'playlist') cwStartListLoad();
+      if(v.kind === 'settings') cwKickAccountRefresh(v);
+    } else if(isNp){
+      cwNpMode = v._keepNpMode && (v._keepNpMode === 'lyric' || v._keepNpMode === 'cover') ? v._keepNpMode : cwNpMode;
+      cwSyncNpAll();
+      cwApplyNpPanes();
+    } else if(v.kind === 'about'){
+      $('cwInfoBody').innerHTML = `
+        <div class="cwAboutBrand">MT Music</div>
+        <div class="cwAboutSub">作者：hlll<br>版本：${esc(APP_VERSION)}<br>当前形态：Click Wheel 模式</div>
+        <div class="cwTipBox">转轮绕圈滚动菜单或调节播放进度；中心键确认，或在播放页切换封面 / 歌词；MENU 返回上一级（播放页回主菜单且继续播放）；左右切上一首 / 下一首；底部键播放 / 暂停。<br><br>搜索不进入 Click Wheel 模式，请切回普通模式使用。</div>`;
+      $('cwBarPos').textContent = '';
+    } else if(v.kind === 'qr'){
+      cwRenderQrShell();
+      cwTriggerQrLogin();
+    }
+  }
+  function cwOpenView(v, mode){ cwNavigate(v, mode || 'fresh'); }
+  function cwMenu(){
+    cwEnsureAudio();
+    cwClick(); cwHaptic(8);
+    if(cwView.kind === 'main') return;
+    const t = cwBackTarget(cwView);
+    if(!t) return;
+    const m = t._mode || 'back'; delete t._mode;
+    cwOpenView(t, m);
+  }
+
+  // ---------- 列表数据加载（全部带视图引用 + 代次双重资格校验） ----------
+  function cwStartListLoad(){
+    const v = cwView;
+    if(v.kind === 'daily') cwLoadDailyInto(v);
+    else if(v.kind === 'liked') cwLoadLikedInto(v);
+    else if(v.kind === 'playlists') cwLoadPlaylistsInto(v);
+    else if(v.kind === 'playlist') cwLoadPlTracksInto(v, Number(v.id) || 0);
+  }
+  function cwApplyTracksToList(tracks, emptyMsg){
+    cwItems = tracks.map(t => ({
+      type: 'track', title: t.name || '未命名', sub: cwArtistOf(t), right: cwDurText(t), t
+    }));
+    cwListState = tracks.length ? 'ready' : 'empty';
+    cwEmptyText = tracks.length ? '' : (emptyMsg || '这里还没有歌曲');
+    cwRenderList(true);
+  }
+  async function cwLoadDailyInto(v){
+    const myLoad = ++cwLoadSeq, viewRef = cwView;
+    const alive = () => cwView === viewRef && cwLoadSeq === myLoad && document.body.classList.contains('cw-on');
+    if(!v.tracks){
+      cwListState = 'loading'; cwItems = []; cwEmptyText = '正在加载每日推荐…';
+      cwRenderList(true);
+    }
+    let d = null;
+    try { d = await loadDaily(false); } catch(e){ d = null; }
+    if(!alive()) return;
+    const tracks = Array.isArray(d && d.songs) ? d.songs : [];
+    v.tracks = tracks;
+    if(tracks.length){ cwApplyTracksToList(tracks); return; }
+    if(d == null){
+      cwListState = 'error'; cwItems = []; cwEmptyText = '加载失败，按中心键重试';
+    } else {
+      cwListState = 'empty'; cwItems = [];
+      cwEmptyText = cwHasCookie() ? '今日暂无推荐歌曲' : '还没有登录，去「设置 → 网易云账号」扫码登录';
+    }
+    cwRenderList(true);
+  }
+  async function cwLoadPlTracksInto(v, pid){
+    if(!pid){
+      if(cwView === v){ cwListState = 'empty'; cwItems = []; cwEmptyText = '没有找到该歌单'; cwRenderList(true); }
+      return;
+    }
+    v.pid = pid;
+    const myLoad = ++cwLoadSeq, viewRef = cwView;
+    const alive = () => cwView === viewRef && cwLoadSeq === myLoad && document.body.classList.contains('cw-on');
+    const cached = memGet('pl:' + pid, 5 * 60 * 1000) || lsGet(PL_LS_PREFIX + pid, PL_LS_MAX_AGE);
+    if(Array.isArray(cached) && cached.length){
+      v.tracks = cached;
+      cwApplyTracksToList(cached);
+    } else {
+      cwListState = 'loading'; cwItems = []; cwEmptyText = '正在加载歌曲…';
+      cwRenderList(true);
+    }
+    if(cached && cached.length && (Date.now() - (plLastFetchAt.get(pid) || 0) < 30 * 1000)) return;
+    let fresh = null;
+    try { fresh = await fetchPlaylistTracks(pid); } catch(e){ fresh = null; }
+    if(!alive()) return;
+    if(Array.isArray(fresh)){
+      if(!v.tracks || plTracksChanged(v.tracks, fresh) || (!cwItems.length && fresh.length)){
+        v.tracks = fresh;
+        cwApplyTracksToList(fresh, '这个歌单还没有歌曲');
+      }
+    } else if(!cwItems.length){
+      cwListState = 'error'; cwEmptyText = '加载失败，按中心键重试';
+      cwRenderList(true);
+    }
+  }
+  async function cwLoadLikedInto(v){
+    const localLiked = (playlistsData && playlistsData.liked) || lsGet('mt-cache-playlists', 24 * 3600 * 1000)?.liked || null;
+    const knownId = Number(localLiked && localLiked.id) || getKnownLikedId() || 0;
+    if(knownId){
+      cwLoadPlTracksInto(v, knownId);
+      // 后台用歌单列表校对 likedId（不阻塞当前秒开）
+      loadPlaylists().then(data => {
+        if(cwView !== v || !document.body.classList.contains('cw-on')) return;
+        const newId = Number(data && data.liked && data.liked.id) || 0;
+        if(newId && newId !== Number(v.pid)) cwLoadPlTracksInto(v, newId);
+      }).catch(() => {});
+      return;
+    }
+    const myLoad = ++cwLoadSeq, viewRef = cwView;
+    const alive = () => cwView === viewRef && cwLoadSeq === myLoad && document.body.classList.contains('cw-on');
+    cwListState = 'loading'; cwItems = []; cwEmptyText = '正在加载喜欢的音乐…';
+    cwRenderList(true);
+    let data = null;
+    try { data = await loadPlaylists(); } catch(e){ data = null; }
+    if(!alive()) return;
+    const pid = Number(data && data.liked && data.liked.id) || 0;
+    if(pid){ cwLoadPlTracksInto(v, pid); return; }
+    cwListState = data == null ? 'error' : 'empty'; cwItems = [];
+    cwEmptyText = data == null ? '加载失败，按中心键重试' : (cwHasCookie() ? '还没有喜欢的音乐' : '还没有登录，去「设置 → 网易云账号」扫码登录');
+    cwRenderList(true);
+  }
+  async function cwLoadPlaylistsInto(v){
+    const myLoad = ++cwLoadSeq, viewRef = cwView;
+    const alive = () => cwView === viewRef && cwLoadSeq === myLoad && document.body.classList.contains('cw-on');
+    cwListState = 'loading'; cwItems = []; cwEmptyText = '正在加载歌单…';
+    cwRenderList(true);
+    let d = null;
+    try { d = await loadPlaylists(); } catch(e){ d = null; }
+    if(!alive()) return;
+    const pls = Array.isArray(d && d.playlists) ? d.playlists : [];
+    cwItems = pls.map(pl => ({
+      type: 'playlist', title: pl.name || '歌单', sub: (Number(pl.trackCount) || 0) + ' 首', right: '›', pl
+    }));
+    cwListState = cwItems.length ? 'ready' : (d == null ? 'error' : 'empty');
+    cwEmptyText = cwItems.length ? '' : (d == null ? '加载失败，按中心键重试' : (cwHasCookie() ? '还没有歌单' : '还没有歌单（登录后自动同步）'));
+    cwRenderList(true);
+  }
+  function cwKickAccountRefresh(v){
+    try {
+      Promise.resolve(refreshAccountState()).catch(() => {}).then(() => {
+        if(cwView === v && document.body.classList.contains('cw-on') && v.kind === 'settings'){
+          cwItems = cwSettingsItems(); cwSettingsSig = cwSettingsSignature(); cwWinDirty = true; cwRenderList(false);
+        }
+      });
+    } catch(e){}
+  }
+
+  // ---------- 列表渲染与虚拟窗口（固定行高 50px，spacer 精确补偿） ----------
+  function cwRowHtml(it, idx){
+    const right = it.right === '›' ? '<span class="chev">›</span>' : esc(it.right || '');
+    return `<div class="cwRow${idx === cwView.sel ? ' on' : ''}" role="option" aria-selected="${idx === cwView.sel ? 'true' : 'false'}" data-idx="${idx}"><div class="cwRowT"><b>${esc(it.title || '')}</b><span>${esc(it.sub || '')}</span></div>${right ? `<div class="cwRowR">${right}</div>` : ''}</div>`;
+  }
+  function cwShiftWindowTo(start, keepScroll, force){
+    const n = cwItems.length;
+    if(!n) return;
+    start = Math.max(0, Math.min(start, Math.max(0, n - WIN_SIZE)));
+    const end = Math.min(n, start + WIN_SIZE);
+    if(!force && start === cwWinStart && end === cwWinEnd && !cwWinDirty) return;
+    const box = listBoxEl;
+    const prevScroll = box.scrollTop, oldStart = cwWinStart > 0 ? cwWinStart : 0;
+    cwWinStart = start; cwWinEnd = end; cwWinDirty = false;
+    $('cwListTop').style.height = (start * ROW_H) + 'px';
+    $('cwListBottom').style.height = ((n - end) * ROW_H) + 'px';
+    let html = '';
+    for(let i = start; i < end; i++) html += cwRowHtml(cwItems[i], i);
+    listRowsEl.innerHTML = html;
+    listRowsEl.dataset.listKey = cwListKey;
+    if(keepScroll) box.scrollTop = Math.max(0, prevScroll + (start - oldStart) * ROW_H);
+  }
+  function cwEnsureRowVisible(){
+    const row = listRowsEl.querySelector('.cwRow[data-idx="' + cwView.sel + '"]');
+    if(!row) return;
+    const rr = row.getBoundingClientRect(), br = listBoxEl.getBoundingClientRect();
+    if(rr.top < br.top + 2) listBoxEl.scrollTop -= (br.top + 2 - rr.top);
+    else if(rr.bottom > br.bottom - 2) listBoxEl.scrollTop += (rr.bottom - (br.bottom - 2));
+  }
+  function cwRenderList(forceRebuild){
+    if(forceRebuild) cwWinDirty = true;
+    if(!cwItems.length){
+      cwWinStart = 0; cwWinEnd = 0; cwWinDirty = false;
+      $('cwListTop').style.height = '0px'; $('cwListBottom').style.height = '0px';
+      listRowsEl.innerHTML = `<div class="cwEmpty${cwListState === 'error' ? ' err' : ''}" data-emptyact="${cwListState === 'error' ? 'retry' : ''}">${esc(cwEmptyText || '暂无内容')}</div>`;
+      $('cwBarPos').textContent = '';
+      listBoxEl.scrollTop = 0;
+      return;
+    }
+    const n = cwItems.length, maxStart = Math.max(0, n - WIN_SIZE);
+    if(cwView.sel < 0 || cwView.sel >= n) cwView.sel = Math.max(0, Math.min(n - 1, cwView.sel));
+    const sel = cwView.sel;
+    const sameList = cwWinStart >= 0 && listRowsEl.dataset.listKey === cwListKey;
+    let needRebuild = !!forceRebuild || cwWinDirty || !sameList;
+    let targetStart = cwWinStart;
+    if(!needRebuild && (sel < cwWinStart + 8 || sel >= cwWinEnd - 8)){
+      targetStart = Math.max(0, Math.min(sel - 14, maxStart));
+    }
+    if(needRebuild || targetStart !== cwWinStart){
+      const keepScroll = !forceRebuild && sameList;
+      cwShiftWindowTo(targetStart, keepScroll, true);
+      if(!keepScroll) listBoxEl.scrollTop = targetStart > 0 ? targetStart * ROW_H : 0;
+    }
+    const rows = listRowsEl.querySelectorAll('.cwRow');
+    for(let k = 0; k < rows.length; k++){
+      const on = Number(rows[k].dataset.idx) === sel;
+      rows[k].classList.toggle('on', on);
+      rows[k].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    $('cwBarPos').textContent = (sel + 1) + '/' + n;
+    cwEnsureRowVisible();
+  }
+  // 触控滑动列表时：只移动渲染窗口（补偿 scrollTop 保持画面不动），不抢用户滚动位置
+  let cwListScrollRaf = 0;
+  function onCwListScroll(){
+    if(cwListScrollRaf || cwItems.length <= WIN_SIZE) return;
+    cwListScrollRaf = requestAnimationFrame(() => {
+      cwListScrollRaf = 0;
+      if(!cwVisuallyOn() || !cwIsListView(cwView) || !cwItems.length) return;
+      const firstVis = Math.max(0, Math.floor((listBoxEl.scrollTop - 4) / ROW_H));
+      if(firstVis < cwWinStart + 3 || firstVis > cwWinEnd - 11){
+        const start = Math.max(0, Math.min(firstVis - 12, Math.max(0, cwItems.length - WIN_SIZE)));
+        cwShiftWindowTo(start, true, true);
+      }
+    });
+  }
+
+  // ---------- 确认与按钮动作 ----------
+  function cwConfirmCurrentItem(){
+    if(!cwItems.length){
+      if(cwListState === 'error'){ cwClick(); cwStartListLoad(); }
+      return;
+    }
+    const it = cwItems[cwView.sel];
+    if(!it) return;
+    if(it.type === 'nav'){
+      cwOpenView({ kind: it.target }, 'fresh');
+    } else if(it.type === 'track'){
+      cwPlayTrackAt(cwView.sel);
+    } else if(it.type === 'playlist'){
+      const id = Number(it.pl && it.pl.id) || 0;
+      if(!id) return;
+      cwOpenView({ kind: 'playlist', id, title: it.title, pl: it.pl }, 'fresh');
+    } else if(it.type === 'uimode'){
+      if(it.value === cwGetUiMode()) return;
+      cwApplyUiMode(it.value);
+    } else if(it.type === 'quality'){
+      try { localStorage.setItem('mt-quality', it.level); } catch(e){}
+      refreshQuality();
+      toast('音质已切换为' + it.name);
+      cwItems = cwQualityItems();
+      cwWinDirty = true;
+      cwRenderList(false);
+    } else if(it.type === 'set'){
+      if(it.key === 'uimode') cwOpenView({ kind: 'uiMode' }, 'fresh');
+      else if(it.key === 'sound'){
+        cwSoundOn = !cwSoundOn;
+        cwWriteLS(LS_SOUND, cwSoundOn ? '1' : '0');
+        cwItems = cwSettingsItems(); cwSettingsSig = cwSettingsSignature(); cwWinDirty = true; cwRenderList(false);
+        if(cwSoundOn) cwClick(true);
+      } else if(it.key === 'haptic'){
+        cwHapticOn = !cwHapticOn;
+        cwWriteLS(LS_HAPTIC, cwHapticOn ? '1' : '0');
+        cwItems = cwSettingsItems(); cwSettingsSig = cwSettingsSignature(); cwWinDirty = true; cwRenderList(false);
+        cwHaptic(16);
+      } else if(it.key === 'quality') cwOpenView({ kind: 'quality' }, 'fresh');
+      else if(it.key === 'account') cwOpenView({ kind: 'qr' }, 'fresh');
+      else if(it.key === 'about') cwOpenView({ kind: 'about' }, 'fresh');
+      else if(it.key === 'update'){ $('updateRow').click(); cwHaptic(8); }
+    }
+  }
+  function cwPlayTrackAt(i){
+    const tracks = cwView.tracks || [];
+    const s = cwItems[i] && cwItems[i].t;
+    if(!s || !tracks.length) return;
+    const prevId = current ? current.id : null, prevCover = cwDisplayedCover || (current ? current.cover : '');
+    try { playSong(s, tracks, i); } catch(e){}
+    if(current && current.id !== prevId){
+      cwLyricRequestedId = null; cwLyricSourceRef = null; cwLyricForId = null; cwLastLyricIdx = -2;
+    }
+    cwOpenView({ kind: 'np' }, 'fresh');
+    cwPlayCoverTransition(prevCover, current ? current.cover : '', 1);
+  }
+  function cwStepTrack(delta){
+    if(!Array.isArray(queue) || !queue.length) return;
+    const prevCover = cwDisplayedCover || (current ? current.cover : '');
+    try { stepNow(delta); } catch(e){}
+    if(!current) return;
+    cwLastSongId = current.id;
+    cwLastQIndex = (typeof qIndex === 'number') ? qIndex : cwLastQIndex;
+    cwSeenSongKey = cwSongKey();
+    const prevSongId = cwLyricForId;
+    if(prevSongId != null && prevSongId !== current.id){
+      cwLyricRequestedId = null; cwLyricSourceRef = null; cwLyricForId = null; cwLastLyricIdx = -2;
+    }
+    if(cwView.kind === 'np'){
+      cwPlayCoverTransition(prevCover, current.cover || '', delta < 0 ? -1 : 1);
+      if(cwNpMode === 'lyric') cwSyncLyricData();
+    } else {
+      cwSetMainCover(current.cover || '');
+      cwRenderNpMeta();
+      cwRenderProgress(true);
+      cwSyncMainNowPlayingSub();
+      if(current.name) toast(current.name);
+    }
+  }
+  function cwTogglePlay(){
+    cwClick();
+    // 复用普通播放键完整入口，保留原生显式暂停 / 错误重试 / 切换守卫等全部逻辑
+    $('playBtn').click();
+    cwSyncPlayState();
+  }
+  function cwButtonAction(btn){
+    cwEnsureAudio();
+    switch(btn){
+      case 'menu': cwMenu(); break;
+      case 'prev': cwClick(); cwHaptic(8); cwStepTrack(-1); break;
+      case 'next': cwClick(); cwHaptic(8); cwStepTrack(1); break;
+      case 'play': cwTogglePlay(); break;
+      case 'center':
+        cwClick(); cwHaptic(10);
+        if(cwView.kind === 'np') cwToggleNpMode();
+        else if(cwView.kind === 'qr') cwTriggerQrLogin();
+        else cwConfirmCurrentItem();
+        break;
+    }
+  }
+
+  // ---------- 正在播放：封面 / 歌词 / 进度 / 切歌动画 ----------
+  function cwCoverUrl(cover){
+    if(!cover) return '';
+    const px = Math.round($('cwCoverStage').clientWidth || 190);
+    return imgUrl(cover, pickImgSize(px));
+  }
+  function cwSetMainCover(cover){
+    const img = $('cwCoverImg');
+    const u = cwCoverUrl(cover);
+    if(u){ if(img.getAttribute('src') !== u) img.src = u; img.style.visibility = ''; }
+    else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
+    cwDisplayedCover = cover || '';
+  }
+  function cwSyncMainNowPlayingSub(){
+    if(!cwView || cwView.kind !== 'main') return;
+    const sub = current && current.name ? current.name : '';
+    if(sub === cwLastMainNpSub) return;
+    cwLastMainNpSub = sub;
+    for(let i = 0; i < cwItems.length; i++){
+      if(cwItems[i] && cwItems[i].target === 'np'){
+        cwItems[i].sub = sub;
+        const span = listRowsEl.querySelector('.cwRow[data-idx="' + i + '"] .cwRowT span');
+        if(span && span.textContent !== sub) span.textContent = sub;
+        break;
+      }
+    }
+  }
+  function cwRenderNpMeta(){
+    const s = current;
+    const name = s && s.name ? s.name : 'MT Music';
+    const artist = s ? (cwArtistOf(s) || 'MT Music') : '去列表选一首喜欢的歌';
+    const qText = ($('qualityBadge') && $('qualityBadge').textContent.trim()) || (s ? '音质 · 加载中' : '音质 · 待播放');
+    $('cwSongName').textContent = name;
+    $('cwArtist').textContent = artist;
+    $('cwQuality').textContent = qText;
+    $('cwQuality').title = qText;
+    $('cwLyricTitle').textContent = s ? name : '';
+    $('cwLyricArtist').textContent = s ? artist : '';
+    cwLastQualityText = qText;
+  }
+  function cwDurCt(){
+    const s = current;
+    const d = (audio.duration && isFinite(audio.duration) && audio.duration > 0) ? audio.duration : ((s && s.durationMs ? s.durationMs / 1000 : 0) || 0);
+    const ct = (audio.duration && isFinite(audio.duration) && audio.duration > 0) ? Math.max(0, audio.currentTime || 0) : 0;
+    return { d, ct };
+  }
+  function cwRenderProgress(force){
+    const { d, ct } = cwDurCt();
+    const p = d > 0 ? Math.max(0, Math.min(1, ct / d)) : 0;
+    if(force || Math.abs(p - cwLastBarP) > 0.0004){
+      $('cwBarFill').style.transform = 'scaleX(' + p.toFixed(4) + ')';
+      cwLastBarP = p;
+    }
+    const nt = fmt(ct), lt = '-' + fmt(Math.max(0, d - ct));
+    if(force || nt !== cwLastNowText){ $('cwTimeNow').textContent = nt; cwLastNowText = nt; }
+    if(force || lt !== cwLastLeftText){ $('cwTimeLeft').textContent = lt; cwLastLeftText = lt; }
+  }
+  function cwForceProgressZero(){
+    $('cwBarFill').style.transform = 'scaleX(0)';
+    cwLastBarP = 0;
+    const ms = (current && current.durationMs) ? current.durationMs / 1000 : (audio.duration && isFinite(audio.duration) ? audio.duration : 0);
+    $('cwTimeNow').textContent = '0:00'; cwLastNowText = '0:00';
+    const lt = '-' + fmt(ms);
+    $('cwTimeLeft').textContent = lt; cwLastLeftText = lt;
+  }
+  function cwSyncPlayState(){
+    const playing = !audio.paused && !audio.ended;
+    if(playing === cwLastPlaying) return;
+    cwLastPlaying = playing;
+    $('cwIconPlay').style.display = playing ? 'none' : '';
+    $('cwIconPause').style.display = playing ? '' : 'none';
+    $('cwRoot').classList.toggle('cwPlaying', playing);
+  }
+  function cwSyncNpAll(){
+    cwSeenSongKey = cwSongKey();
+    cwLastSongId = current ? current.id : null;
+    cwLastQIndex = (typeof qIndex === 'number') ? qIndex : -1;
+    cwSetMainCover(current ? current.cover : '');
+    cwRenderNpMeta();
+    cwRenderProgress(true);
+    cwLastPlaying = null;
+    cwSyncPlayState();
+  }
+  function cwCleanupAnim(){
+    if(cwAnimTimer){ clearTimeout(cwAnimTimer); cwAnimTimer = 0; }
+    cwAnimSeq++;
+    if(cwAnim){
+      for(let i = 0; i < cwAnim.anims.length; i++){ try { cwAnim.anims[i].cancel(); } catch(e){} }
+      cwAnim = null;
+    }
+    const stage = $('cwCoverStage');
+    if(stage) stage.querySelectorAll('.cwAnimTile').forEach(el => el.remove());
+    const img = $('cwCoverImg');
+    if(img) img.style.opacity = '';
+  }
+  function cwPlayCoverTransition(oldCover, newCover, dir){
+    cwCleanupAnim();
+    cwSetMainCover(newCover);
+    cwRenderNpMeta();
+    cwForceProgressZero();
+    const img = $('cwCoverImg');
+    if(cwReduceMotion() || document.visibilityState === 'hidden' || !cwVisuallyOn() || cwView.kind !== 'np') return;
+
+    const stage = $('cwCoverStage');
+    const W = stage.clientWidth || 190;
+    const travel = Math.min(132, W * 0.72);
+    const d = dir < 0 ? -1 : 1;
+    const oldUrl = cwCoverUrl(oldCover), newUrl = cwCoverUrl(newCover);
+    img.style.opacity = '0';
+    const anims = [];
+    if(oldUrl){
+      const oldTile = document.createElement('img');
+      oldTile.className = 'cwAnimTile cwOld'; oldTile.alt = ''; oldTile.decoding = 'async';
+      oldTile.src = oldUrl;
+      stage.appendChild(oldTile);
+      anims.push(oldTile.animate([
+        { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 },
+        { transform: 'translate3d(' + (-d * travel * 1.15).toFixed(1) + 'px,0,0) scale(0.56)', opacity: 0 }
+      ], { duration: 480, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }));
+    }
+    const newTile = document.createElement('img');
+    newTile.className = 'cwAnimTile cwNew'; newTile.alt = ''; newTile.decoding = 'async';
+    if(newUrl) newTile.src = newUrl;
+    stage.appendChild(newTile);
+    anims.push(newTile.animate([
+      { transform: 'translate3d(' + (d * travel).toFixed(1) + 'px,0,0) scale(0.62)', opacity: 0, offset: 0 },
+      { transform: 'translate3d(' + (-d * 4).toFixed(1) + 'px,0,0) scale(1.015)', opacity: 1, offset: 0.72 },
+      { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, offset: 1 }
+    ], { duration: 560, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }));
+    anims.push($('cwMetaBlock').animate([
+      { opacity: 0, transform: 'translate3d(0,12px,0)' },
+      { opacity: 1, transform: 'translate3d(0,0,0)' }
+    ], { duration: 380, delay: 110, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'backwards' }));
+    cwAnim = { seq: ++cwAnimSeq, anims };
+    cwAnimTimer = setTimeout(() => {
+      if(cwAnim && cwAnim.seq === cwAnimSeq) cwCleanupAnim();
+    }, 585);
+  }
+  function cwToggleNpMode(){
+    if(!cwView || cwView.kind !== 'np') return;
+    cwNpMode = cwNpMode === 'lyric' ? 'cover' : 'lyric';
+    cwApplyNpPanes();
+  }
+  function cwApplyNpPanes(){
+    const lyric = cwView.kind === 'np' && cwNpMode === 'lyric';
+    $('cwCoverPane').style.display = lyric ? 'none' : 'flex';
+    $('cwLyricPane').style.display = lyric ? 'flex' : 'none';
+    if(lyric){
+      requestAnimationFrame(() => {
+        if(cwView.kind !== 'np' || cwNpMode !== 'lyric') return;
+        cwLayoutLyricPad();
+        cwSyncLyricData();
+        cwLastLyricIdx = -2;
+        cwLyricTick(performance.now());
+      });
+    } else if(cwView.kind === 'np'){
+      cwSetMainCover(current ? current.cover : '');
+      cwRenderNpMeta();
+      cwRenderProgress(true);
+    }
+  }
+  function cwScrub(sign){
+    if(typeof SWITCH !== 'undefined' && SWITCH && SWITCH.running && SWITCH.running()) return;
+    const d = audio.duration || 0;
+    if(!d || !isFinite(d)) return;
+    const curT = audio.currentTime || 0;
+    const target = Math.max(0, Math.min(d, curT + sign * SCRUB_SEC));
+    seekTo(target);
+    cwScrubUntil = performance.now() + 500;
+    $('cwProgress').classList.add('scrubbing');
+    cwHaptic(4);
+    cwRenderProgress(true);
+  }
+  function cwWheelStep(sign){
+    if(!cwVisuallyOn()) return;
+    if(cwView.kind === 'np'){
+      cwClick();
+      cwScrub(sign);
+      return;
+    }
+    cwClick();
+    if(!cwItems.length) return;
+    const next = Math.max(0, Math.min(cwItems.length - 1, cwView.sel + sign));
+    if(next !== cwView.sel){
+      cwView.sel = next;
+      cwHaptic(5);
+      cwRenderList(false);
+    }
+  }
+
+  // ---------- 逐字歌词（接既有 ensureLyric / lyricLines / wrapChars，不改普通 #lyrics 与 litEl 状态） ----------
+  function cwLayoutLyricPad(){
+    if(!lyricsBoxEl || !lyricsInnerEl) return;
+    const half = Math.max(10, Math.round(lyricsBoxEl.clientHeight / 2));
+    if(lyricsInnerEl.dataset.padPx !== String(half)){
+      lyricsInnerEl.dataset.padPx = String(half);
+      lyricsInnerEl.style.paddingTop = half + 'px';
+      lyricsInnerEl.style.paddingBottom = half + 'px';
+    }
+  }
+  function cwShowLyricState(text, retryable){
+    const key = text + '|' + (retryable ? 1 : 0);
+    if(cwLyricStateKey === key && cwLyricEls.length === 0 && lyricsInnerEl.children.length === 1) return;
+    cwLyricStateKey = key;
+    cwLyricEls = []; cwLastLyricIdx = -2; cwLyricSourceRef = null;
+    if(!cwLyricForId || !cwLyricForId.startsWith('state:')) cwLyricForId = 'state:' + key;
+    lyricsInnerEl.innerHTML = `<p class="cwLyricState${retryable ? ' cwRetryable' : ''}" data-lyricretry="${retryable ? '1' : ''}">${esc(text)}</p>`;
+  }
+  function cwBuildLyricDom(lines){
+    cwLyricStateKey = '';
+    cwLyricForId = current ? current.id : null;
+    cwLyricSourceRef = lines;
+    lyricsInnerEl.innerHTML = lines.map(l => `<p>${esc(l.text)}</p>`).join('');
+    cwLyricEls = Array.prototype.slice.call(lyricsInnerEl.querySelectorAll('p'));
+    cwLastLyricIdx = -2;
+    cwLayoutLyricPad();
+  }
+  function cwSyncLyricData(){
+    if(cwView.kind !== 'np' || cwNpMode !== 'lyric') return;
+    if(!current){ cwShowLyricState('还没有在播放的歌曲', false); return; }
+    const nowMs = performance.now();
+    if(cwLyricRequestedId !== current.id){
+      // 同一歌曲重复请求节流 600ms，防极端外部重试抖动
+      if(cwLyricRequestedId === null && cwLyricLastReqAt && nowMs - cwLyricLastReqAt < 600 && cwLyricForId === current.id){
+        cwShowLyricState('歌词加载中…', false);
+        return;
+      }
+      cwLyricRequestedId = current.id;
+      cwLyricSawActive = false;
+      cwLyricReqAt = nowMs;
+      cwLyricLastReqAt = nowMs;
+      try { ensureLyric(current.id); } catch(e){}
+    }
+    const lines = lyricLines;
+    const domReady = lyricLoadedId === current.id && $('lyrics').children.length > 0;
+    if(lyricLoadedId === current.id) cwLyricSawActive = true;
+    if(domReady && Array.isArray(lines) && lines.length){
+      if(cwLyricForId !== current.id || cwLyricSourceRef !== lines || cwLyricEls.length !== lines.length || !cwLyricEls[0] || !cwLyricEls[0].isConnected){
+        cwBuildLyricDom(lines);
+      }
+      return;
+    }
+    if(domReady && (!Array.isArray(lines) || !lines.length)){
+      cwShowLyricState('暂无歌词', false);
+      return;
+    }
+    // ensureLyric 同步把 lyricLoadedId 设为当前 id，请求发出后变回其它值且曾进入过加载态 = 本次请求失败或刚被 setSongUI 重置
+    if(cwLyricRequestedId === current.id && cwLyricSawActive && lyricLoadedId !== current.id){
+      if(!cwLyricAutoRetriedForId || cwLyricAutoRetriedForId !== current.id){
+        if(nowMs - cwLyricLastReqAt >= 600){
+          // 自动补拉一次（覆盖同曲重播清空 lyricLoadedId 或瞬时网络抖动），仍失败再显示可点重试
+          cwLyricAutoRetriedForId = current.id;
+          cwLyricRequestedId = null;
+          cwLyricStateKey = '';
+          cwSyncLyricData();
+          return;
+        }
+      }
+      if(cwLyricAutoRetriedForId === current.id){
+        cwShowLyricState('歌词加载失败，点这里重试', true);
+        return;
+      }
+    }
+    if(nowMs - cwLyricReqAt > 15000){
+      cwShowLyricState('歌词加载超时，点这里重试', true);
+      return;
+    }
+    cwShowLyricState('歌词加载中…', false);
+  }
+  function cwLyricTick(now){
+    const lines = lyricLines;
+    if(!Array.isArray(lines) || !lines.length || !cwLyricEls.length || cwLyricForId !== (current && current.id)) return;
+    const t = audio.currentTime || 0;
+    let lo = 0, hi = lines.length - 1, idx = -1;
+    while(lo <= hi){
+      const mid = (lo + hi) >> 1;
+      if(lines[mid].t <= t){ idx = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    if(idx !== cwLastLyricIdx){
+      for(let k = 0; k < cwLyricEls.length; k++) cwLyricEls[k].classList.remove('on');
+      cwLastLyricIdx = idx;
+      const el = cwLyricEls[idx];
+      if(el){
+        el.classList.add('on');
+        if(Date.now() - cwLyricTouchAt > 1800){
+          const boxR = lyricsBoxEl.getBoundingClientRect(), elR = el.getBoundingClientRect();
+          const top = elR.top - boxR.top + lyricsBoxEl.scrollTop - boxR.height / 2 + elR.height / 2;
+          lyricsBoxEl.scrollTo({ top: Math.max(0, top), behavior: cwReduceMotion() ? 'auto' : 'smooth' });
+        }
+      }
+    }
+    if(idx < 0 || now - cwLastLightAt < 30) return;
+    cwLastLightAt = now;
+    const line = lines[idx], next = lines[idx + 1];
+    const dur = Math.max(0.4, (next ? next.t : line.t + 6) - line.t);
+    const p = Math.max(0, Math.min(1, (t - line.t) / dur));
+    const el = cwLyricEls[idx];
+    const chars = el.__lc || wrapChars(el);
+    const n = p >= 1 ? chars.length : Math.floor(p * chars.length);
+    const prevN = el.__cwLitN || 0;
+    if(n > prevN){ for(let k = prevN; k < n; k++) chars[k].classList.add('lit'); }
+    else if(n < prevN){ for(let k = n; k < prevN; k++) chars[k].classList.remove('lit'); }
+    el.__cwLitN = n;
+  }
+
+  // ---------- 扫码登录镜像视图（复用现有 #loginRow 逻辑，不改登录/轮询代码） ----------
+  function cwRenderQrShell(){
+    cwQrHadShown = false;
+    $('cwInfoBody').innerHTML = `
+      <div id="cwQrStatus">正在准备二维码…</div>
+      <div class="cwQrImgWrap"><img id="cwQrImg" alt="登录二维码"></div>
+      <div id="cwQrHint">用网易云 App 扫码并确认</div>
+      <div class="cwQrBtn" data-cwinfoact="qrRetry" role="button">重新生成二维码</div>`;
+  }
+  function cwTriggerQrLogin(){
+    cwQrHadShown = false;
+    cwRenderQrShellIfMissing();
+    try { $('loginRow').click(); } catch(e){
+      $('cwQrHint').textContent = '生成二维码失败，请稍后再试';
+    }
+  }
+  function cwRenderQrShellIfMissing(){
+    if(!$('cwQrImg')) cwRenderQrShell();
+    const st = $('cwQrStatus'); if(st) st.textContent = '正在生成二维码…';
+    const ht = $('cwQrHint'); if(ht) ht.textContent = '正在生成二维码…';
+  }
+  function cwMirrorQr(){
+    const img = $('cwQrImg');
+    if(!img) return;
+    const qrBoxEl = $('qrBox'), srcImg = $('qrImg'), hintEl = $('qrHint');
+    const shown = qrBoxEl && qrBoxEl.style.display !== 'none';
+    if(shown) cwQrHadShown = true;
+    const st = $('cwQrStatus'), ht = $('cwQrHint');
+    const acct = $('accountState') ? $('accountState').textContent.trim() : '';
+    if(shown){
+      const u = srcImg && srcImg.src ? srcImg.src : '';
+      if(u && img.getAttribute('src') !== u) img.src = u;
+      img.style.display = u ? 'block' : 'none';
+      const hint = hintEl ? hintEl.textContent : '';
+      if(ht.textContent !== hint) ht.textContent = hint;
+      const statusText = hint.indexOf('确认') >= 0 || hint.indexOf('成功') >= 0 ? '扫码登录' : '网易云扫码登录';
+      if(st.textContent !== statusText) st.textContent = statusText;
+    } else if(cwQrHadShown){
+      // 登录成功时原逻辑会把 #qrBox 隐藏并弹「登录成功」
+      img.style.display = 'none';
+      if(st.textContent !== '登录成功') st.textContent = '登录成功';
+      const okText = acct ? ('当前账号：' + acct) : '歌单已同步，按 MENU 返回设置';
+      if(ht.textContent !== okText) ht.textContent = okText;
+    } else {
+      const statusText = acct || '网易云扫码登录';
+      if(st.textContent !== statusText) st.textContent = statusText;
+    }
+  }
+
+  // ---------- 帧循环（CW 开启且前台可见时才跑；所有周期工作集中在这里，退出即停，无散落定时器） ----------
+  function cwStartLoop(){
+    if(cwRaf || !cwVisuallyOn() || document.visibilityState === 'hidden') return;
+    cwRaf = requestAnimationFrame(cwFrame);
+  }
+  function cwStopLoop(){
+    if(cwRaf){ cancelAnimationFrame(cwRaf); cwRaf = 0; }
+  }
+  function cwSlowSync(now){
+    const key = cwSongKey();
+    if(key !== cwSeenSongKey){
+      const prevCover = cwDisplayedCover;
+      const prevQ = cwLastQIndex;
+      const prevId = cwLastSongId;
+      cwSeenSongKey = key;
+      cwLastSongId = current ? current.id : null;
+      cwLastQIndex = (typeof qIndex === 'number') ? qIndex : -1;
+      if(cwLastSongId !== prevId){
+        cwLyricRequestedId = null; cwLyricSourceRef = null; cwLyricForId = null; cwLastLyricIdx = -2;
+      }
+      cwLastPlaying = null; cwSyncPlayState();
+      if(cwView.kind === 'np'){
+        let dir = 1;
+        const qLen = Array.isArray(queue) ? queue.length : 0;
+        if(cwLastQIndex >= 0 && prevQ >= 0 && qLen > 1){
+          if(cwLastQIndex === 0 && prevQ === qLen - 1) dir = 1;
+          else if(cwLastQIndex === qLen - 1 && prevQ === 0) dir = -1;
+          else dir = cwLastQIndex > prevQ ? 1 : -1;
+        }
+        cwPlayCoverTransition(prevCover, current ? current.cover : '', dir);
+      } else {
+        cwSetMainCover(current ? current.cover : '');
+        cwRenderNpMeta();
+        cwRenderProgress(true);
+        if(current && current.name) toast(current.name);
+      }
+    }
+    cwSyncMainNowPlayingSub();
+    cwSyncPlayState();
+    const qText = ($('qualityBadge') && $('qualityBadge').textContent.trim()) || '';
+    if(qText && qText !== cwLastQualityText){
+      cwLastQualityText = qText;
+      $('cwQuality').textContent = qText;
+      $('cwQuality').title = qText;
+    }
+    if(cwView.kind === 'np' && cwNpMode === 'lyric') cwSyncLyricData();
+    if(cwView.kind === 'settings' && now - cwLastSettingsCheckAt > 600){
+      cwLastSettingsCheckAt = now;
+      const sig = cwSettingsSignature();
+      if(sig !== cwSettingsSig){
+        cwSettingsSig = sig;
+        cwItems = cwSettingsItems();
+        cwWinDirty = true;
+        cwRenderList(false);
+      }
+    }
+    if(cwView.kind === 'liked' && now - cwLastLikedReconcileAt > 3000){
+      cwLastLikedReconcileAt = now;
+      const curId = Number(playlistsData && playlistsData.liked && playlistsData.liked.id) || 0;
+      if(curId && cwView.pid && curId !== Number(cwView.pid)) cwLoadPlTracksInto(cwView, curId);
+    }
+    if(cwView.kind === 'qr') cwMirrorQr();
+  }
+  function cwFrame(now){
+    cwRaf = 0;
+    if(!cwVisuallyOn() || document.visibilityState === 'hidden') return;
+    // 双保险：CW 可视期间普通逐字循环绝不占着 rAF（lyricLoopActive 包装器同时拦截 renderLyric/play 等重启入口）
+    try { if(typeof lyricRaf !== 'undefined' && lyricRaf) stopLyricLoop(); } catch(e){}
+    cwRaf = requestAnimationFrame(cwFrame);
+    if(cwScrubUntil && now >= cwScrubUntil){
+      cwScrubUntil = 0;
+      $('cwProgress').classList.remove('scrubbing');
+    }
+    if(now - cwLastSlowAt >= 110){
+      cwLastSlowAt = now;
+      cwSlowSync(now);
+    }
+    if(cwView.kind === 'np'){
+      cwRenderProgress(false);
+      if(cwNpMode === 'lyric') cwLyricTick(now);
+    }
+  }
+
+  // ---------- 模式进入 / 退出（不暂停 audio、不改 queue/current，切回普通保持原样） ----------
+  function cwPaintUiModeButtons(){
+    const m = cwGetUiMode();
+    document.querySelectorAll('#uiModeRow .uimodeBtn').forEach(b => b.classList.toggle('on', b.dataset.uimode === m));
+  }
+  function cwApplyUiMode(mode){
+    const target = (mode === 'clickwheel' || mode === 'cw') ? 'clickwheel' : 'normal';
+    cwWriteLS(LS_MODE, target);
+    cwPaintUiModeButtons();
+    if(target === 'clickwheel') cwEnterMode();
+    else cwExitMode();
+  }
+  function cwEnterMode(){
+    // 切入 CW 前先收掉在飞的普通 SWITCH 动画：复用 SWITCH 自带的立即落位公开口 onHide()（内部 finish→done→playSong 目标歌），
+    // 同步清掉舞台/blur-off 并立即起播目标歌，不留无人接管的 1140ms 隐藏锁、不会进 CW 后 1.14s 静默换歌或播放键被吞
+    if(typeof SWITCH !== 'undefined' && SWITCH && SWITCH.running && SWITCH.running()){
+      try { SWITCH.onHide(); } catch(e){ try { SWITCH.abort(); } catch(e2){} }
+    }
+    if(document.body.classList.contains('cw-on')){
+      cwSyncSearchSuspend();
+      cwSyncNpAll();
+      if(cwView.kind === 'np') cwApplyNpPanes(); else cwRenderList(true);
+      cwStartLoop();
+      return;
+    }
+    cwWriteLS(LS_MODE, 'clickwheel');
+    document.body.classList.add('cw-on');
+    document.body.classList.remove('cw-suspend');
+    // 普通模式的歌词逐字循环若因旧内联 display 开着，在 CW 期间停掉，退出 CW 时再恢复
+    try { stopLyricLoop(); } catch(e){}
+    cwEnsureAudio();
+    cwNpMode = 'cover';
+    cwPaintUiModeButtons();
+    cwNavigate({ kind: 'main' }, 'fresh');
+    cwSyncNpAll();
+    cwSyncSearchSuspend();
+    cwStartLoop();
+  }
+  function cwExitMode(){
+    if(!document.body.classList.contains('cw-on')){
+      cwPaintUiModeButtons();
+      return;
+    }
+    cwWriteLS(LS_MODE, 'normal');
+    cwCleanupAnim();
+    cwStopLoop();
+    cwDrag = null;
+    wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
+    document.body.classList.remove('cw-on', 'cw-suspend');
+    cwPaintUiModeButtons();
+    if(cwAudioCtx && cwAudioCtx.state === 'running') cwAudioCtx.suspend().catch(() => {});
+    // 恢复普通模式当前进度/歌词循环显示（不重建任何普通 DOM，不改 currentPage）
+    try { syncBarW(); } catch(e){}
+    try {
+      const d = audio.duration || 0, ct = audio.currentTime || 0;
+      if(typeof setBarP === 'function') setBarP(d ? Math.min(1, ct / d) : 0);
+      $('timeNow').textContent = fmt(ct);
+      $('timeLeft').textContent = '-' + fmt(Math.max(0, d - ct));
+    } catch(e){}
+    try { startLyricLoop(); } catch(e){}
+  }
+  function cwSyncSearchSuspend(){
+    const searchOn = document.body.classList.contains('cw-on') && (typeof currentPage !== 'undefined' && currentPage === 'search') && $('page-search') && $('page-search').classList.contains('on');
+    const want = !!searchOn;
+    const has = document.body.classList.contains('cw-suspend');
+    if(want === has) return;
+    document.body.classList.toggle('cw-suspend', want);
+    if(want){
+      cwCleanupAnim();
+      cwStopLoop();
+      if(cwAudioCtx && cwAudioCtx.state === 'running') cwAudioCtx.suspend().catch(() => {});
+      try { startLyricLoop(); } catch(e){}
+    } else if(document.body.classList.contains('cw-on')){
+      try { stopLyricLoop(); } catch(e){}
+      cwEnsureAudio();
+      cwSyncNpAll();
+      if(cwView.kind === 'np') cwApplyNpPanes(); else cwRenderList(true);
+      cwStartLoop();
+    }
+  }
+
+  // ---------- 事件绑定（全部在 CW 根节点或带前置判断的监听上，不改任何既有 onclick/on*） ----------
+  function bindCwEvents(){
+    document.querySelectorAll('#uiModeRow .uimodeBtn').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const m = btn.dataset.uimode === 'clickwheel' ? 'clickwheel' : 'normal';
+        if(m === cwGetUiMode()){ cwPaintUiModeButtons(); return; }
+        cwApplyUiMode(m);
+      });
+    });
+
+    // 键盘激活（Enter/Space 产生 detail=0 的 click）与辅助技术/脚本 click 保留原 onclick；
+    // 指针真实点按在 pointerup 中直接派发并抑制随后的合成 click（detail>0），避免 setPointerCapture 把 click 重定向到 wheelEl 吞掉按钮点按
+    wheelEl.querySelectorAll('[data-cwbtn]').forEach(btn => {
+      btn.onclick = e => {
+        if(e && e.detail > 0) return;
+        cwButtonAction(btn.dataset.cwbtn);
+      };
+    });
+    wheelEl.addEventListener('click', e => {
+      if(e.detail > 0 && performance.now() < cwSuppressClickUntil){
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+
+    wheelEl.addEventListener('pointerdown', e => {
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      if(cwDrag && e.pointerId !== cwDrag.id) return;
+      cwEnsureAudio();
+      const r = wheelEl.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = e.clientX - cx, dy = e.clientY - cy;
+      const btnEl = e.target && e.target.closest ? e.target.closest('[data-cwbtn]') : null;
+      cwDrag = {
+        id: e.pointerId, cx, cy, lastA: Math.atan2(dy, dx), acc: 0,
+        sx: e.clientX, sy: e.clientY, moved: false, btnEl
+      };
+      try { wheelEl.setPointerCapture(e.pointerId); } catch(err){}
+      if(btnEl) btnEl.classList.add('pressing');
+    });
+    wheelEl.addEventListener('pointermove', e => {
+      if(!cwDrag || e.pointerId !== cwDrag.id) return;
+      const dx = e.clientX - cwDrag.cx, dy = e.clientY - cwDrag.cy;
+      const dist = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      let d = a - cwDrag.lastA;
+      if(d > Math.PI) d -= 2 * Math.PI;
+      if(d < -Math.PI) d += 2 * Math.PI;
+      cwDrag.lastA = a;
+      const minR = (wheelEl.clientWidth || 240) * 0.26;
+      if(!cwDrag.moved){
+        if(Math.hypot(e.clientX - cwDrag.sx, e.clientY - cwDrag.sy) > 9 && dist > minR * 0.8){
+          cwDrag.moved = true;
+          wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
+        } else return;
+      }
+      if(dist > minR * 0.55) cwDrag.acc += d;
+      const cap = STEP_RAD * 2.5;
+      if(cwDrag.acc > cap) cwDrag.acc = cap;
+      if(cwDrag.acc < -cap) cwDrag.acc = -cap;
+      let n = 0;
+      while(Math.abs(cwDrag.acc) >= STEP_RAD && n < 4){
+        const s = cwDrag.acc > 0 ? 1 : -1;
+        cwDrag.acc -= s * STEP_RAD;
+        cwWheelStep(s);
+        n++;
+      }
+    });
+    const endDrag = e => {
+      if(!cwDrag || (e && e.pointerId != null && e.pointerId !== cwDrag.id)) return;
+      const d = cwDrag;
+      cwDrag = null;
+      if(d.btnEl) d.btnEl.classList.remove('pressing');
+      wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
+      if(e && e.type === 'pointerup'){
+        if(d.moved){
+          cwSuppressClickUntil = performance.now() + 450;
+        } else if(d.btnEl){
+          let still = true;
+          if(typeof e.clientX === 'number' || typeof e.clientY === 'number'){
+            const hit = document.elementFromPoint(e.clientX, e.clientY);
+            still = !!(hit && hit.closest && hit.closest('[data-cwbtn]') === d.btnEl);
+          }
+          cwSuppressClickUntil = performance.now() + 450;
+          if(still) cwButtonAction(d.btnEl.dataset.cwbtn);
+        }
+      }
+    };
+    wheelEl.addEventListener('pointerup', endDrag);
+    wheelEl.addEventListener('pointercancel', endDrag);
+    wheelEl.addEventListener('lostpointercapture', () => { if(cwDrag){ cwDrag = null; wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing')); } });
+
+    listBoxEl.addEventListener('click', e => {
+      const empty = e.target.closest('.cwEmpty[data-emptyact="retry"]');
+      if(empty){ cwEnsureAudio(); cwClick(); cwStartListLoad(); return; }
+      const row = e.target.closest('.cwRow');
+      if(!row) return;
+      const idx = Number(row.dataset.idx);
+      if(!Number.isInteger(idx) || !cwItems[idx]) return;
+      cwEnsureAudio();
+      if(cwView.sel !== idx){ cwView.sel = idx; cwRenderList(false); }
+      cwClick(); cwHaptic(8);
+      cwConfirmCurrentItem();
+    });
+    listBoxEl.addEventListener('scroll', onCwListScroll, { passive: true });
+
+    $('cwBarBack').addEventListener('click', e => { e.stopPropagation(); cwMenu(); });
+    $('cwInfoBody').addEventListener('click', e => {
+      const act = e.target.closest('[data-cwinfoact]');
+      if(act && act.dataset.cwinfoact === 'qrRetry'){ cwEnsureAudio(); cwClick(); cwTriggerQrLogin(); }
+    });
+    lyricsInnerEl.addEventListener('click', e => {
+      const st = e.target.closest('[data-lyricretry="1"]');
+      if(st){ cwLyricRequestedId = null; cwLyricStateKey = ''; cwLyricAutoRetriedForId = null; cwLyricLastReqAt = 0; cwClick(); cwSyncLyricData(); cwLyricTick(performance.now()); }
+    });
+    lyricsBoxEl.addEventListener('pointerdown', () => { cwLyricTouchAt = Date.now(); }, { passive: true });
+    lyricsBoxEl.addEventListener('wheel', () => { cwLyricTouchAt = Date.now(); }, { passive: true });
+
+    // 进度条触控拖动 seek（补充触控等价操作，不影响转轮调进度）
+    const trackEl = $('cwBarTrack');
+    trackEl.addEventListener('pointerdown', e => {
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      cwBarDragging = { id: e.pointerId };
+      try { trackEl.setPointerCapture(e.pointerId); } catch(err){}
+      cwBarSeekTo(e);
+    });
+    trackEl.addEventListener('pointermove', e => {
+      if(cwBarDragging && e.pointerId === cwBarDragging.id) cwBarSeekTo(e);
+    });
+    const endBar = e => { if(cwBarDragging && (!e || e.pointerId === cwBarDragging.id)) cwBarDragging = null; };
+    trackEl.addEventListener('pointerup', endBar);
+    trackEl.addEventListener('pointercancel', endBar);
+
+    document.addEventListener('keydown', e => {
+      if(!cwVisuallyOn()) return;
+      const ae = document.activeElement;
+      if(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+      if($('sheet') && $('sheet').classList.contains('on')) return;
+      let handled = true;
+      if(e.key === 'ArrowUp') cwWheelStep(-1);
+      else if(e.key === 'ArrowDown') cwWheelStep(1);
+      else if(e.key === 'ArrowLeft') cwButtonAction('prev');
+      else if(e.key === 'ArrowRight') cwButtonAction('next');
+      else if(e.key === 'Enter' || e.code === 'NumpadEnter') cwButtonAction('center');
+      else if(e.code === 'Space') cwButtonAction('play');
+      else if(e.key === 'Escape' || e.key === 'Backspace') cwMenu();
+      else handled = false;
+      if(handled){ e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+
+    audio.addEventListener('play', cwSyncPlayState);
+    audio.addEventListener('pause', cwSyncPlayState);
+    audio.addEventListener('ended', cwSyncPlayState);
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'hidden'){
+        cwCleanupAnim();
+        cwStopLoop();
+        if(cwAudioCtx && cwAudioCtx.state === 'running') cwAudioCtx.suspend().catch(() => {});
+        return;
+      }
+      if(document.body.classList.contains('cw-on')){
+        cwSyncSearchSuspend();
+        if(cwVisuallyOn()){
+          cwEnsureAudio();
+          cwSyncNpAll();
+          if(cwView.kind === 'np'){ cwApplyNpPanes(); }
+          cwStartLoop();
+        }
+      }
+    });
+    window.addEventListener('resize', () => {
+      if(!cwVisuallyOn()) return;
+      if(cwView.kind === 'np'){
+        cwLayoutLyricPad();
+        cwSetMainCover(current ? current.cover : '');
+      }
+      if(cwIsListView(cwView)) cwEnsureRowVisible();
+    });
+    const pageSearch = $('page-search');
+    if(pageSearch && window.MutationObserver){
+      new MutationObserver(() => cwSyncSearchSuspend()).observe(pageSearch, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+  function cwBarSeekTo(e){
+    if(typeof SWITCH !== 'undefined' && SWITCH && SWITCH.running && SWITCH.running()) return;
+    const d = audio.duration || 0;
+    if(!d || !isFinite(d)) return;
+    const r = $('cwBarTrack').getBoundingClientRect();
+    if(!r.width) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    seekTo(ratio * d);
+    cwRenderProgress(true);
+  }
+
+  // ---------- 全局公共入口增量接管（不改原函数源码：仅在 CW 可视期间接管，普通模式与搜索挂起走原函数） ----------
+  function cwInstallGlobalHooks(){
+    // 1) 切歌 step：CW 可视时所有入口（audio.onended 自然播完、__mtNativeMedia 原生媒体键、MediaSession、#nextBtn/#prevBtn、step()）
+    //    统一立即走 stepNow(delta) 切歌并保留其内部 playSong 的 nativeTrackTransition 切歌间隙语义；560ms 视觉动画由 cwSlowSync 统一接管
+    if(typeof window.step === 'function' && !window.step.__cwWrapped){
+      const origStep = window.step;
+      const cwWrappedStep = function(delta, opts){
+        if(cwVisuallyOn()){
+          if(!Array.isArray(queue) || !queue.length) return;
+          if(opts && opts.haptic){ try { haptic(6); } catch(e){} }
+          stepNow(delta);
+          return;
+        }
+        return origStep.apply(this, arguments);
+      };
+      cwWrappedStep.__cwWrapped = true;
+      window.step = cwWrappedStep;
+    }
+    // 2) 普通逐字歌词循环资格：CW 可视期间 lyricLoopActive() 恒 false（renderLyric/onplay/exitBackgroundRelease 调 startLyricLoop 均不会重启，已在跑的 lyricLoop 下一帧自停）
+    if(typeof window.lyricLoopActive === 'function' && !window.lyricLoopActive.__cwWrapped){
+      const origLyricLoopActive = window.lyricLoopActive;
+      const cwWrappedLyricLoopActive = function(){
+        if(cwVisuallyOn()) return false;
+        return origLyricLoopActive.apply(this, arguments);
+      };
+      cwWrappedLyricLoopActive.__cwWrapped = true;
+      window.lyricLoopActive = cwWrappedLyricLoopActive;
+    }
+  }
+
+  // ---------- 启动 ----------
+  cwInstallGlobalHooks();
+  cwPaintUiModeButtons();
+  bindCwEvents();
+  cwSyncPlayState();
+  if(cwGetUiMode() === 'clickwheel') cwEnterMode();
+})();
+/*@@CW-JS-END@@*/
 </script>
 </body>
 </html>

@@ -3,5 +3,8 @@
   "identifier": "default",
   "description": "MT Music main window",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default"]
+  "permissions": ["core:default", "opener:default",
+    "haptics:allow-vibrate",
+    "haptics:allow-impact-feedback",
+    "haptics:allow-selection-feedback"]
 }

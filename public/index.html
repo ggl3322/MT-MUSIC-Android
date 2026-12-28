@@ -723,9 +723,9 @@ body.cw-on:not(.cw-suspend) #cwRoot{display:flex}
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.1
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.2
       </div>
-      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.1</span></div><div class="arr">›</div></div>
+      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.2</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
     </div>
     <div id="qrBox" style="display:none;text-align:center;margin-top:28px">
@@ -809,7 +809,7 @@ body.cw-on:not(.cw-suspend) #cwRoot{display:flex}
       </div>
     </div>
     <div id="cwWheelWrap">
-      <div id="cwWheel" role="group" aria-label="Click Wheel 转轮">
+      <div id="cwWheel" role="group" aria-label="Click Wheel 转轮"><div id="cwWheelDial" aria-hidden="true"></div><div id="cwTouchGlow" aria-hidden="true"></div>
         <button type="button" class="cwWBtn cwWMenu" data-cwbtn="menu" aria-label="MENU">MENU</button>
         <button type="button" class="cwWBtn cwWPrev" data-cwbtn="prev" aria-label="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
         <button type="button" class="cwWBtn cwWNext" data-cwbtn="next" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
@@ -1061,7 +1061,7 @@ async function keepAlive(){
   }
 }
 keepAlive();
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 // 应用内更新检查：各端只看各端新仓库（旧统一仓库 MT-MUSIC 与旧 v* 标签不再使用）
 const UPDATE_REPOS = { android: 'ggl3322/MT-MUSIC-Android', ios: 'ggl3322/MT-MUSIC-iOS', windows: 'ggl3322/MT-MUSIC-Windows' };
 // 下载线路：国内加速优先；GitHub 原站放最后。下载交给系统浏览器，App 内不再跳 GitHub 错误页
@@ -3768,12 +3768,53 @@ const prefetchHot = () => { if(!hotData && !hotPromise) fetchHot(); };
 if('requestIdleCallback' in window) requestIdleCallback(prefetchHot, { timeout: 1200 });
 else setTimeout(prefetchHot, 600);
 </script>
+<style id="cwFeelStyle">
+/* Click Wheel 手感反馈（仅命中 #cwWheel 内部与 #cwListRows 列表，普通模式零选择器命中） */
+#cwWheel{cursor:grab;touch-action:none;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+#cwWheel.cwTouching{transform:scale(.988);cursor:grabbing}
+#cwWheel #cwWheelDial{position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:0;
+  background:repeating-conic-gradient(from 0deg, rgba(255,255,255,.22) 0deg 1.5deg, transparent 1.5deg 30deg);
+  -webkit-mask-image:radial-gradient(circle, transparent 63%, #000 64%, #000 67%, transparent 68%);
+  mask-image:radial-gradient(circle, transparent 63%, #000 64%, #000 67%, transparent 68%);
+  transform:rotate(0deg);will-change:transform}
+#cwWheel #cwWheelDial.settling{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+#cwWheel #cwTouchGlow{position:absolute;left:0;top:0;width:110px;height:110px;margin-left:-55px;margin-top:-55px;border-radius:50%;pointer-events:none;z-index:0;opacity:var(--tgo,0);
+  background:radial-gradient(circle, rgba(255,255,255,.18) 0%, rgba(255,255,255,.07) 46%, transparent 72%);
+  transition:opacity .2s ease;will-change:transform}
+#cwWheel .cwWBtn,#cwWheel #cwCenter{z-index:1}
+body.cw-on #cwListRows .cwRow{transition:background-color .15s cubic-bezier(.2,.7,.3,1),color .15s cubic-bezier(.2,.7,.3,1)}
+body.cw-on #cwListRows .cwRow .cwRowT span,body.cw-on #cwListRows .cwRow .cwRowR{transition:color .15s cubic-bezier(.2,.7,.3,1)}
+@media (prefers-reduced-motion: reduce){
+  #cwWheel{transition:none}
+  #cwWheel #cwWheelDial,#cwWheel #cwWheelDial.settling{transition:none;will-change:auto}
+  #cwWheel #cwTouchGlow{transition:none;will-change:auto}
+  body.cw-on #cwListRows .cwRow,body.cw-on #cwListRows .cwRow .cwRowT span,body.cw-on #cwListRows .cwRow .cwRowR{transition:none}
+}
+</style>
 <script>
 /*@@CW-JS-BEGIN@@*/
 /* ===== Click Wheel 模式（独立挂载层：仅通过既有公共入口 playSong / stepNow / seekTo / #playBtn.click 驱动播放） ===== */
 (function(){
   const LS_MODE = 'mt-ui-mode', LS_SOUND = 'mt-cw-sound', LS_HAPTIC = 'mt-cw-haptic';
-  const ROW_H = 50, WIN_SIZE = 36, STEP_RAD = Math.PI / 12, SCRUB_SEC = 3;
+  const ROW_H = 50, WIN_SIZE = 36, STEP_RAD = Math.PI / 6, SCRUB_SEC = 3;
+  // ---- 转轮灵敏度与手感常数（集中可调） ----
+  const WHEEL_FAST_MIN_RAD = Math.PI / 12;   // 快转每格最小角 15°（慢转 30° 一圈12格；最快 15° 一圈24格，加速上限 2 倍）
+  const OMEGA_SLOW_RAD_S = 2.2;              // ≤2.2 rad/s（约126°/s）为慢转：纯 30°/格不加速
+  const OMEGA_FAST_RAD_S = 10;               // ≥10 rad/s（约573°/s）达到最快档：15°/格
+  const OMEGA_EMA_ALPHA = 0.35;              // 角速度低通平滑系数（抗触控采样抖动）
+  const OMEGA_STALL_MS = 120;                // >120ms 无 move 视为停顿：清零角速度与余角，防停稳后再动突然飞
+  const MAX_STEPS_PER_MOVE = 1;              // 单次 pointermove 最多走 1 格（原单次最多 4 格）
+  const MAX_RESIDUAL_RAD = STEP_RAD * 0.85;  // 事件后余角最多保留 25.5°（0.85格）：不攒多格 backlog，事件停跳即停
+  const MIN_STEP_INTERVAL_MS = 28;           // 两格最小间隔 28ms（手指接触期绝对上限约 35 格/秒）
+  const MOVE_ACTIVATE_PX = 10;               // 起算死区：切向弧长或径向位移 ≥10px 才算拖动（防按压轻晃误走格）
+  // ---- 松手适度惯性（仅列表视图；NP 调进度松手即停防失控） ----
+  const INERTIA_MIN_OMEGA = 1.8;             // 松手平滑角速度 <1.8 rad/s（约103°/s）不启动惯性
+  const INERTIA_MAX_OMEGA = 14;              // 惯性初速度封顶 14 rad/s
+  const INERTIA_RECENT_MS = 80;              // 松手距最后一次 move >80ms 视为已停稳，不启动惯性
+  const INERTIA_DECAY = 5.5;                 // 指数摩擦衰减 /s（半衰期约 126ms）
+  const INERTIA_MAX_STEPS = 5;               // 惯性最多续走 5 格（硬上限）
+  const INERTIA_MAX_MS = 520;                // 惯性最长持续 520ms（硬上限）
+  const INERTIA_STOP_OMEGA = 0.35;           // 角速度衰减到 0.35 rad/s 以下即停，不拖尾
   const wheelEl = $('cwWheel'), centerEl = $('cwCenter'), listBoxEl = $('cwListBox'), listRowsEl = $('cwListRows');
   const lyricsBoxEl = $('cwLyricsBox'), lyricsInnerEl = $('cwLyricsInner');
 
@@ -3786,6 +3827,11 @@ else setTimeout(prefetchHot, 600);
   let cwSeenSongKey = null, cwDisplayedCover = '', cwLastSongId = null, cwLastQIndex = -1;
   let cwLastPlaying = null, cwLastQualityText = '', cwLastBarP = -1, cwLastNowText = '', cwLastLeftText = '', cwLastMainNpSub = null;
   let cwScrubUntil = 0, cwAnim = null, cwAnimTimer = 0, cwAnimSeq = 0;
+  let cwInertia = null;                      // 松手惯性状态（仅在 cwFrame 中推进，无独立 rAF/timer）
+  let cwScrollAnim = null;                   // 选中行跟随平滑滚动状态（仅在 cwFrame 中推进）
+  let cwDialDeg = 0, cwDialPaintDeg = null, cwDialSettleTimer = 0; // 转轮刻度层视觉跟手角度（度）
+  let cwHapticBridgeState = 'unknown', cwHapticStatusText = '', cwHapticLastErr = '';
+  let cwLastAnyHapticAt = -1e9, cwLastTickAt = -1e9, cwLastBtnHapAt = -1e9;
   let cwLyricForId = null, cwLyricSourceRef = null, cwLyricRequestedId = null, cwLyricReqAt = 0;
   let cwLyricSawActive = false, cwLyricAutoRetriedForId = null, cwLyricLastReqAt = 0;
   let cwLyricEls = [], cwLastLyricIdx = -2, cwLastLightAt = 0, cwLyricTouchAt = 0, cwLyricStateKey = '';
@@ -3861,9 +3907,96 @@ else setTimeout(prefetchHot, 600);
       osc.stop(t0 + 0.016);
     } catch(e){}
   }
-  function cwHaptic(ms){
-    if(!cwHapticOn) return;
-    try { if(typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch(e){}
+  function cwHasNativeBridge(){
+    return !!(typeof window !== 'undefined' && window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+  }
+  function cwHapticDefaultSub(){
+    return cwHasNativeBridge() ? '原生触感插件驱动' : '网页预览（真机走原生震动）';
+  }
+  // 语义触感档位 → 官方 tauri-plugin-haptics 2.x 原生命令（命令名与参数键均逐字核对自官方 dist-js/index.js）：
+  // - tick（选中行每走一格 / 调进度 detent）：iOS selection_feedback（UISelectionFeedbackGenerator）；
+  //   Android vibrate {duration:12}（Vibrator 满幅 DEFAULT_AMPLITUDE 12ms 短脉冲；插件自带 SelectionPattern 幅度仅 30/255 在线性马达上过轻）
+  // - tap（MENU / 左右切歌 / 播放暂停）：iOS impact_feedback {style:'light'}（UIImpactFeedbackGenerator .light）；Android 16ms 满幅
+  // - confirm（中心键确认，稍重）：iOS impact_feedback {style:'medium'}（.medium）；Android 24ms 满幅（比走格明显重）
+  function cwHapticPlan(kind){
+    const android = /Android/i.test(navigator.userAgent); // 不依赖主脚本 IS_ANDROID 变量（iOS 主脚本未定义 IS_ANDROID）
+    if(kind === 'confirm'){
+      return android
+        ? { cmd: 'plugin:haptics|vibrate', args: { duration: 24 }, fallbackMs: 24 }
+        : { cmd: 'plugin:haptics|impact_feedback', args: { style: 'medium' }, fallbackMs: 24 };
+    }
+    if(kind === 'tap'){
+      return android
+        ? { cmd: 'plugin:haptics|vibrate', args: { duration: 16 }, fallbackMs: 16 }
+        : { cmd: 'plugin:haptics|impact_feedback', args: { style: 'light' }, fallbackMs: 16 };
+    }
+    return android
+      ? { cmd: 'plugin:haptics|vibrate', args: { duration: 12 }, fallbackMs: 12 }
+      : { cmd: 'plugin:haptics|selection_feedback', args: {}, fallbackMs: 12 };
+  }
+  function cwRefreshHapticRowSub(){
+    if(!cwView || cwView.kind !== 'settings' || !Array.isArray(cwItems)) return;
+    for(let i = 0; i < cwItems.length; i++){
+      const it = cwItems[i];
+      if(it && it.key === 'haptic'){
+        const sub = cwHapticOn ? (cwHapticStatusText || cwHapticDefaultSub()) : '';
+        if(it.sub !== sub){
+          it.sub = sub;
+          const span = listRowsEl.querySelector('.cwRow[data-idx="' + i + '"] .cwRowT span');
+          if(span && span.textContent !== sub) span.textContent = sub;
+        }
+        break;
+      }
+    }
+  }
+  function cwNoteHapticResult(ok, err){
+    const prev = cwHapticBridgeState;
+    cwHapticBridgeState = ok ? 'ok' : 'error';
+    cwHapticStatusText = ok ? '原生触感已连接' : '原生触感未接通';
+    if(!ok && err) cwHapticLastErr = String((err && err.message) || err).slice(0, 80);
+    if(prev !== cwHapticBridgeState || !ok) cwRefreshHapticRowSub();
+  }
+  // 返回 Promise<boolean>，内部吞掉一切 reject，绝不产生 unhandledrejection
+  function cwNativeHaptic(kind){
+    const plan = cwHapticPlan(kind);
+    if(cwHasNativeBridge()){
+      try {
+        return Promise.resolve(window.__TAURI_INTERNALS__.invoke(plan.cmd, plan.args)).then(
+          () => { cwNoteHapticResult(true); return true; },
+          err => { cwNoteHapticResult(false, err); return false; }
+        );
+      } catch(err){
+        cwNoteHapticResult(false, err);
+        return Promise.resolve(false);
+      }
+    }
+    // 非 Tauri 容器（本地网页预览）才用 navigator.vibrate 演示降级；真机 App 内走原生插件、不碰 navigator.vibrate
+    if(cwHapticBridgeState !== 'web-preview'){
+      cwHapticBridgeState = 'web-preview';
+      cwHapticStatusText = '网页预览（真机走原生震动）';
+      cwRefreshHapticRowSub();
+    }
+    try {
+      if(typeof navigator.vibrate === 'function') navigator.vibrate(plan.fallbackMs);
+    } catch(e){}
+    return Promise.resolve(true);
+  }
+  function cwHaptic(kind, force){
+    if(!cwHapticOn) return false; // 开关关闭：立即返回，零原生调用、零网页震动、零延时补震 timer
+    const k = (kind === 'confirm' || kind === 'tap') ? kind : 'tick';
+    const now = performance.now();
+    if(!force){
+      if(k === 'tick'){
+        if(now - cwLastTickAt < 45) return false; // 走格震动限频 45ms：过密直接丢弃不排队补震，关闭开关后绝无滞后震
+        cwLastTickAt = now;
+      } else {
+        if(now - cwLastBtnHapAt < 30) return false; // 按键档防 30ms 内重复触发
+        cwLastBtnHapAt = now;
+      }
+    }
+    cwLastAnyHapticAt = now;
+    cwNativeHaptic(k);
+    return true;
   }
 
   // ---------- 列表项构造 ----------
@@ -3897,7 +4030,7 @@ else setTimeout(prefetchHot, 600);
     return [
       { type: 'set', key: 'uimode', title: '界面模式', sub: '普通模式 / Click Wheel 模式', right: '›' },
       { type: 'set', key: 'sound', title: '咔哒声', right: cwSoundOn ? '开' : '关' },
-      { type: 'set', key: 'haptic', title: '震动', right: cwHapticOn ? '开' : '关' },
+      { type: 'set', key: 'haptic', title: '震动', sub: cwHapticOn ? (cwHapticStatusText || cwHapticDefaultSub()) : '', right: cwHapticOn ? '开' : '关' },
       { type: 'set', key: 'quality', title: '播放音质', sub: '当前：' + q.name, right: '›' },
       { type: 'set', key: 'account', title: '网易云账号', sub: acct || '扫码登录 / 账号状态', right: '›' },
       { type: 'set', key: 'about', title: '关于', right: '›' },
@@ -3907,7 +4040,7 @@ else setTimeout(prefetchHot, 600);
   function cwSettingsSignature(){
     const acct = $('accountState') ? $('accountState').textContent.trim() : '';
     const upd = $('updateState') ? $('updateState').textContent.trim() : '';
-    return [currentQuality(), acct, upd, cwSoundOn ? 1 : 0, cwHapticOn ? 1 : 0].join('|');
+    return [currentQuality(), acct, upd, cwSoundOn ? 1 : 0, cwHapticOn ? 1 : 0, cwHapticOn ? (cwHapticStatusText || cwHapticDefaultSub()) : ''].join('|');
   }
   function cwUiModeItems(){
     const cur = cwGetUiMode();
@@ -3956,6 +4089,7 @@ else setTimeout(prefetchHot, 600);
     if(cwView && cwSelKey(cwView)) cwSavedSel[cwSelKey(cwView)] = cwView.sel || 0;
     cwLoadSeq++; // 立即使旧视图未完成的异步加载失去提交资格
     cwCleanupAnim();
+    cwResetWheelFeel();
     cwView = v;
     cwListState = 'ready'; cwEmptyText = ''; cwItems = [];
     cwListKey = v.kind + ':' + (v.id || '') + ':' + cwLoadSeq;
@@ -4008,7 +4142,8 @@ else setTimeout(prefetchHot, 600);
   function cwOpenView(v, mode){ cwNavigate(v, mode || 'fresh'); }
   function cwMenu(){
     cwEnsureAudio();
-    cwClick(); cwHaptic(8);
+    cwInertia = null;
+    cwClick(); cwHaptic('tap');
     if(cwView.kind === 'main') return;
     const t = cwBackTarget(cwView);
     if(!t) return;
@@ -4157,14 +4292,41 @@ else setTimeout(prefetchHot, 600);
     listRowsEl.dataset.listKey = cwListKey;
     if(keepScroll) box.scrollTop = Math.max(0, prevScroll + (start - oldStart) * ROW_H);
   }
-  function cwEnsureRowVisible(){
-    const row = listRowsEl.querySelector('.cwRow[data-idx="' + cwView.sel + '"]');
-    if(!row) return;
-    const rr = row.getBoundingClientRect(), br = listBoxEl.getBoundingClientRect();
-    if(rr.top < br.top + 2) listBoxEl.scrollTop -= (br.top + 2 - rr.top);
-    else if(rr.bottom > br.bottom - 2) listBoxEl.scrollTop += (rr.bottom - (br.bottom - 2));
+  function cwEnsureRowVisible(smooth){
+    if(!smooth || cwReduceMotion() || !cwVisuallyOn()){
+      const row0 = listRowsEl.querySelector('.cwRow[data-idx="' + cwView.sel + '"]');
+      if(!row0) return;
+      cwScrollAnim = null;
+      const rr0 = row0.getBoundingClientRect(), br0 = listBoxEl.getBoundingClientRect();
+      if(rr0.top < br0.top + 2) listBoxEl.scrollTop -= (br0.top + 2 - rr0.top);
+      else if(rr0.bottom > br0.bottom - 2) listBoxEl.scrollTop += (rr0.bottom - (br0.bottom - 2));
+      return;
+    }
+    const now = performance.now();
+    cwScrollAnim = { lastT: now, until: now + 140 }; // 新步进替换旧目标（不排队叠加），最长 140ms
+    cwSmoothScrollTick(now);
   }
-  function cwRenderList(forceRebuild){
+  function cwSmoothScrollTick(now){
+    const s = cwScrollAnim;
+    if(!s) return;
+    if(!cwVisuallyOn() || !cwIsListView(cwView) || !cwItems.length){ cwScrollAnim = null; return; }
+    const row = listRowsEl.querySelector('.cwRow[data-idx="' + cwView.sel + '"]');
+    if(!row){ cwScrollAnim = null; return; }
+    const rr = row.getBoundingClientRect(), br = listBoxEl.getBoundingClientRect();
+    let goal = null;
+    if(rr.top < br.top + 2) goal = listBoxEl.scrollTop - (br.top + 2 - rr.top);
+    else if(rr.bottom > br.bottom - 2) goal = listBoxEl.scrollTop + (rr.bottom - (br.bottom - 2));
+    if(goal == null || (now - s.until) >= 0){
+      if(goal != null) listBoxEl.scrollTop = goal; // 超时兜底精确对齐，选中的行绝不半截露出
+      cwScrollAnim = null;
+      return;
+    }
+    const dt = Math.max(1, Math.min(50, now - (s.lastT || now)));
+    s.lastT = now;
+    const alpha = 1 - Math.exp(-dt / 28); // 指数趋近（时间常数 28ms），每帧按当前布局重算 goal，兼容虚拟窗口补偿
+    listBoxEl.scrollTop = listBoxEl.scrollTop + (goal - listBoxEl.scrollTop) * alpha;
+  }
+  function cwRenderList(forceRebuild, smoothSel){
     if(forceRebuild) cwWinDirty = true;
     if(!cwItems.length){
       cwWinStart = 0; cwWinEnd = 0; cwWinDirty = false;
@@ -4195,7 +4357,7 @@ else setTimeout(prefetchHot, 600);
       rows[k].setAttribute('aria-selected', on ? 'true' : 'false');
     }
     $('cwBarPos').textContent = (sel + 1) + '/' + n;
-    cwEnsureRowVisible();
+    cwEnsureRowVisible(!!smoothSel);
   }
   // 触控滑动列表时：只移动渲染窗口（补偿 scrollTop 保持画面不动），不抢用户滚动位置
   let cwListScrollRaf = 0;
@@ -4249,11 +4411,23 @@ else setTimeout(prefetchHot, 600);
         cwHapticOn = !cwHapticOn;
         cwWriteLS(LS_HAPTIC, cwHapticOn ? '1' : '0');
         cwItems = cwSettingsItems(); cwSettingsSig = cwSettingsSignature(); cwWinDirty = true; cwRenderList(false);
-        cwHaptic(16);
+        if(cwHapticOn){
+          const now = performance.now();
+          if(now - cwLastAnyHapticAt > 120){
+            // 本次按压尚未震过（例如原本关震动时点行开启）→ 立即发一次确认档真震动作为自测并校验原生桥
+            cwLastAnyHapticAt = now; cwLastTickAt = now; cwLastBtnHapAt = now;
+            cwNativeHaptic('confirm');
+          } else {
+            cwRefreshHapticRowSub();
+          }
+        } else {
+          cwHapticStatusText = '';
+          cwRefreshHapticRowSub();
+        }
       } else if(it.key === 'quality') cwOpenView({ kind: 'quality' }, 'fresh');
       else if(it.key === 'account') cwOpenView({ kind: 'qr' }, 'fresh');
       else if(it.key === 'about') cwOpenView({ kind: 'about' }, 'fresh');
-      else if(it.key === 'update'){ $('updateRow').click(); cwHaptic(8); }
+      else if(it.key === 'update'){ $('updateRow').click(); }
     }
   }
   function cwPlayTrackAt(i){
@@ -4293,19 +4467,21 @@ else setTimeout(prefetchHot, 600);
   }
   function cwTogglePlay(){
     cwClick();
+    cwHaptic('tap');
     // 复用普通播放键完整入口，保留原生显式暂停 / 错误重试 / 切换守卫等全部逻辑
     $('playBtn').click();
     cwSyncPlayState();
   }
   function cwButtonAction(btn){
+    cwInertia = null; // 任意按键立即接管并取消未走完的惯性
     cwEnsureAudio();
     switch(btn){
       case 'menu': cwMenu(); break;
-      case 'prev': cwClick(); cwHaptic(8); cwStepTrack(-1); break;
-      case 'next': cwClick(); cwHaptic(8); cwStepTrack(1); break;
+      case 'prev': cwClick(); cwHaptic('tap'); cwStepTrack(-1); break;
+      case 'next': cwClick(); cwHaptic('tap'); cwStepTrack(1); break;
       case 'play': cwTogglePlay(); break;
       case 'center':
-        cwClick(); cwHaptic(10);
+        cwClick(); cwHaptic('confirm'); // 中心键确认：稍重一档
         if(cwView.kind === 'np') cwToggleNpMode();
         else if(cwView.kind === 'qr') cwTriggerQrLogin();
         else cwConfirmCurrentItem();
@@ -4475,31 +4651,123 @@ else setTimeout(prefetchHot, 600);
     }
   }
   function cwScrub(sign){
-    if(typeof SWITCH !== 'undefined' && SWITCH && SWITCH.running && SWITCH.running()) return;
+    if(typeof SWITCH !== 'undefined' && SWITCH && SWITCH.running && SWITCH.running()) return false;
     const d = audio.duration || 0;
-    if(!d || !isFinite(d)) return;
+    if(!d || !isFinite(d)) return false;
     const curT = audio.currentTime || 0;
     const target = Math.max(0, Math.min(d, curT + sign * SCRUB_SEC));
     seekTo(target);
     cwScrubUntil = performance.now() + 500;
     $('cwProgress').classList.add('scrubbing');
-    cwHaptic(4);
+    cwHaptic('tick');
     cwRenderProgress(true);
+    return true;
   }
   function cwWheelStep(sign){
-    if(!cwVisuallyOn()) return;
+    if(!cwVisuallyOn()) return false;
     if(cwView.kind === 'np'){
       cwClick();
-      cwScrub(sign);
-      return;
+      return cwScrub(sign);
     }
     cwClick();
-    if(!cwItems.length) return;
+    if(!cwItems.length) return false;
     const next = Math.max(0, Math.min(cwItems.length - 1, cwView.sel + sign));
     if(next !== cwView.sel){
       cwView.sel = next;
-      cwHaptic(5);
-      cwRenderList(false);
+      cwHaptic('tick'); // 选中行每走一格：轻震一下
+      cwRenderList(false, true); // 选中行高亮过渡 + 列表跟随平滑滚动
+      return true;
+    }
+    return false; // 顶/底未移动：不给走格震动，惯性到此立即停
+  }
+
+  // ---------- 转轮视觉跟手 / 平滑选中行过渡 / 松手适度惯性（清理与推进统一收口） ----------
+  function evNow(e){
+    const t = e && e.timeStamp;
+    if(t > 0 && Math.abs(t - performance.now()) < 60000) return t;
+    return performance.now();
+  }
+  function cwStepRadForOmega(absOmega){
+    if(absOmega <= OMEGA_SLOW_RAD_S) return STEP_RAD;
+    if(absOmega >= OMEGA_FAST_RAD_S) return WHEEL_FAST_MIN_RAD;
+    const k = (absOmega - OMEGA_SLOW_RAD_S) / (OMEGA_FAST_RAD_S - OMEGA_SLOW_RAD_S);
+    return STEP_RAD - (STEP_RAD - WHEEL_FAST_MIN_RAD) * k;
+  }
+  function cwPaintDial(){
+    const dial = $('cwWheelDial');
+    if(!dial) return;
+    if(cwDialPaintDeg === null || Math.abs(cwDialDeg - cwDialPaintDeg) > 0.005){
+      cwDialPaintDeg = cwDialDeg;
+      dial.style.transform = 'rotate(' + cwDialDeg.toFixed(2) + 'deg)';
+    }
+  }
+  function cwStopDialSettle(){
+    if(cwDialSettleTimer){ clearTimeout(cwDialSettleTimer); cwDialSettleTimer = 0; }
+    const dial = $('cwWheelDial');
+    if(dial) dial.classList.remove('settling');
+  }
+  function cwSettleDial(){
+    cwStopDialSettle();
+    if(cwReduceMotion() || !cwVisuallyOn()){ cwPaintDial(); return; }
+    const target = Math.round(cwDialDeg / 30) * 30; // 仅视觉刻度吸附到最近 30°，不改选中行
+    cwDialDeg = target;
+    const dial = $('cwWheelDial');
+    if(dial) dial.classList.add('settling');
+    cwPaintDial();
+    cwDialSettleTimer = setTimeout(() => { cwDialSettleTimer = 0; cwStopDialSettle(); }, 260);
+  }
+  function cwTouchGlowMove(e, r, on){
+    if(!wheelEl) return;
+    if(!r) r = wheelEl.getBoundingClientRect();
+    if(e && typeof e.clientX === 'number' && isFinite(e.clientX)){
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const glow = $('cwTouchGlow');
+      if(glow) glow.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    }
+    wheelEl.style.setProperty('--tgo', on ? '1' : '0');
+  }
+  function cwResetWheelFeel(){
+    cwInertia = null;
+    cwScrollAnim = null;
+    cwStopDialSettle();
+    if(wheelEl){
+      wheelEl.classList.remove('cwTouching');
+      wheelEl.style.setProperty('--tgo', '0');
+    }
+  }
+  function cwMaybeStartInertia(d, e){
+    cwInertia = null;
+    if(!cwVisuallyOn() || cwReduceMotion() || !cwView || !cwIsListView(cwView)) { cwSettleDial(); return; } // NP 调进度不做松手惯性
+    const nowT = evNow(e);
+    if(nowT - (d.lastMoveT || 0) > INERTIA_RECENT_MS){ cwSettleDial(); return; } // 手指停稳后抬手：不溜
+    const r = wheelEl.getBoundingClientRect();
+    let relDist = d.lastDist || 0;
+    if(e && typeof e.clientX === 'number' && isFinite(e.clientX)) relDist = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+    if(relDist < r.width * 0.25){ cwSettleDial(); return; } // 松手落在中心圆区域：只取消不续滑
+    const absOmega = Math.abs(d.omega || 0);
+    if(absOmega < INERTIA_MIN_OMEGA || !(absOmega > 0)){ cwSettleDial(); return; }
+    const v = Math.min(INERTIA_MAX_OMEGA, absOmega);
+    const nowP = performance.now();
+    cwInertia = { dir: d.omega > 0 ? 1 : -1, v, accRad: 0, lastT: nowP, t0: nowP, steps: 0 };
+  }
+  function cwInertiaTick(now){
+    const s = cwInertia;
+    if(!s) return;
+    if(!cwVisuallyOn() || !cwView || !cwIsListView(cwView)){ cwInertia = null; return; }
+    const dt = Math.max(0.001, Math.min(0.05, (now - s.lastT) / 1000));
+    s.lastT = now;
+    const dRad = s.v * dt * s.dir;
+    s.v *= Math.exp(-INERTIA_DECAY * dt);
+    s.accRad += Math.abs(dRad);
+    cwDialDeg += dRad * 180 / Math.PI; // 松手惯性期间刻度层同步缓转
+    while(s.accRad >= STEP_RAD && s.steps < INERTIA_MAX_STEPS){
+      s.accRad -= STEP_RAD;
+      const moved = cwWheelStep(s.dir);
+      s.steps++;
+      if(!moved){ cwInertia = null; return; }
+    }
+    if(s.steps >= INERTIA_MAX_STEPS || (now - s.t0) >= INERTIA_MAX_MS || s.v < INERTIA_STOP_OMEGA){
+      cwInertia = null;
     }
   }
 
@@ -4732,10 +5000,13 @@ else setTimeout(prefetchHot, 600);
   }
   function cwFrame(now){
     cwRaf = 0;
-    if(!cwVisuallyOn() || document.visibilityState === 'hidden') return;
+    if(!cwVisuallyOn() || document.visibilityState === 'hidden'){ cwInertia = null; cwScrollAnim = null; return; }
     // 双保险：CW 可视期间普通逐字循环绝不占着 rAF（lyricLoopActive 包装器同时拦截 renderLyric/play 等重启入口）
     try { if(typeof lyricRaf !== 'undefined' && lyricRaf) stopLyricLoop(); } catch(e){}
     cwRaf = requestAnimationFrame(cwFrame);
+    cwInertiaTick(now);
+    cwSmoothScrollTick(now);
+    cwPaintDial();
     if(cwScrubUntil && now >= cwScrubUntil){
       cwScrubUntil = 0;
       $('cwProgress').classList.remove('scrubbing');
@@ -4769,12 +5040,15 @@ else setTimeout(prefetchHot, 600);
       try { SWITCH.onHide(); } catch(e){ try { SWITCH.abort(); } catch(e2){} }
     }
     if(document.body.classList.contains('cw-on')){
+      cwResetWheelFeel();
       cwSyncSearchSuspend();
       cwSyncNpAll();
       if(cwView.kind === 'np') cwApplyNpPanes(); else cwRenderList(true);
       cwStartLoop();
       return;
     }
+    cwResetWheelFeel();
+    cwDialDeg = 0; cwDialPaintDeg = null; cwPaintDial();
     cwWriteLS(LS_MODE, 'clickwheel');
     document.body.classList.add('cw-on');
     document.body.classList.remove('cw-suspend');
@@ -4795,6 +5069,7 @@ else setTimeout(prefetchHot, 600);
     }
     cwWriteLS(LS_MODE, 'normal');
     cwCleanupAnim();
+    cwResetWheelFeel();
     cwStopLoop();
     cwDrag = null;
     wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
@@ -4819,6 +5094,7 @@ else setTimeout(prefetchHot, 600);
     document.body.classList.toggle('cw-suspend', want);
     if(want){
       cwCleanupAnim();
+      cwResetWheelFeel();
       cwStopLoop();
       if(cwAudioCtx && cwAudioCtx.state === 'running') cwAudioCtx.suspend().catch(() => {});
       try { startLyricLoop(); } catch(e){}
@@ -4860,46 +5136,79 @@ else setTimeout(prefetchHot, 600);
 
     wheelEl.addEventListener('pointerdown', e => {
       if(e.pointerType === 'mouse' && e.button !== 0) return;
+      cwInertia = null; // 手指再次接触立即停掉惯性，交由新手指接管
+      cwStopDialSettle();
       if(cwDrag && e.pointerId !== cwDrag.id) return;
-      cwEnsureAudio();
+      const btnEl = e.target.closest ? e.target.closest('[data-cwbtn]') : null;
+      const isCenter = !!(btnEl && btnEl.dataset.cwbtn === 'center');
       const r = wheelEl.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const dx = e.clientX - cx, dy = e.clientY - cy;
-      const btnEl = e.target && e.target.closest ? e.target.closest('[data-cwbtn]') : null;
-      cwDrag = {
-        id: e.pointerId, cx, cy, lastA: Math.atan2(dy, dx), acc: 0,
-        sx: e.clientX, sy: e.clientY, moved: false, btnEl
-      };
+      const dist = Math.hypot(dx, dy);
+      const minR = r.width * 0.26;
+      const angle = Math.atan2(dy, dx);
+      const nowT = evNow(e);
+      cwDrag = { id: e.pointerId, startAngle: angle, prevAngle: angle, acc: 0, arc: 0, r0: dist, lastDist: dist, moved: false, btnEl, onCenter: isCenter, ring: !isCenter && dist >= minR, omega: 0, lastMoveT: nowT, lastStepT: -1e9 };
       try { wheelEl.setPointerCapture(e.pointerId); } catch(err){}
-      if(btnEl) btnEl.classList.add('pressing');
+      cwTouchGlowMove(e, r, true);
+      wheelEl.classList.add('cwTouching');
+      if(btnEl && !isCenter) btnEl.classList.add('pressing');
     });
     wheelEl.addEventListener('pointermove', e => {
+      const r = wheelEl.getBoundingClientRect();
+      if(cwDrag && e.pointerId === cwDrag.id) cwTouchGlowMove(e, r, true);
       if(!cwDrag || e.pointerId !== cwDrag.id) return;
-      const dx = e.clientX - cwDrag.cx, dy = e.clientY - cwDrag.cy;
+      if(cwDrag.btnEl) cwDrag.btnEl.classList.remove('pressing');
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = e.clientX - cx, dy = e.clientY - cy;
       const dist = Math.hypot(dx, dy);
+      const minR = r.width * 0.26;
       const a = Math.atan2(dy, dx);
-      let d = a - cwDrag.lastA;
-      if(d > Math.PI) d -= 2 * Math.PI;
-      if(d < -Math.PI) d += 2 * Math.PI;
-      cwDrag.lastA = a;
-      const minR = (wheelEl.clientWidth || 240) * 0.26;
-      if(!cwDrag.moved){
-        if(Math.hypot(e.clientX - cwDrag.sx, e.clientY - cwDrag.sy) > 9 && dist > minR * 0.8){
-          cwDrag.moved = true;
-          wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
-        } else return;
+      let d = a - cwDrag.prevAngle;
+      while(d > Math.PI) d -= 2 * Math.PI;
+      while(d < -Math.PI) d += 2 * Math.PI;
+      cwDrag.prevAngle = a;
+      cwDrag.lastDist = dist;
+      // 刻度层 1:1 跟随手指实际转角（不随加速倍率跳变），在环内转动即实时有视觉反馈
+      if(dist >= minR * 0.85 && !cwDrag.onCenter) cwDialDeg += d * 180 / Math.PI;
+
+      cwDrag.arc += d;
+      const tangentPx = Math.abs(cwDrag.arc) * Math.max(cwDrag.r0, 40);
+      const radialPx = Math.abs(dist - cwDrag.r0);
+      if(!cwDrag.moved && (tangentPx >= MOVE_ACTIVATE_PX || radialPx >= 10)){
+        cwDrag.moved = true; // 跨过起算死区才算真实拖动，避免按压轻晃误滚
       }
-      if(dist > minR * 0.55) cwDrag.acc += d;
-      const cap = STEP_RAD * 2.5;
-      if(cwDrag.acc > cap) cwDrag.acc = cap;
-      if(cwDrag.acc < -cap) cwDrag.acc = -cap;
+      if(!cwDrag.moved || cwDrag.onCenter || dist < minR * 0.8) return;
+
+      const nowT = evNow(e);
+      const dtMs = nowT - (cwDrag.lastMoveT || nowT);
+      if(dtMs > OMEGA_STALL_MS || dtMs < -1){
+        // 手指停顿超 120ms 后再动：速度清零、余角清零，第一下按慢速 30°/格走，绝不接着旧惯性飞
+        cwDrag.omega = 0;
+        cwDrag.acc = 0;
+      } else {
+        const dtSec = Math.min(0.08, Math.max(0.008, dtMs / 1000));
+        const omegaInst = d / dtSec;
+        cwDrag.omega = cwDrag.omega * (1 - OMEGA_EMA_ALPHA) + omegaInst * OMEGA_EMA_ALPHA;
+      }
+      cwDrag.lastMoveT = nowT;
+      cwDrag.acc += d;
+      const stepRad = cwStepRadForOmega(Math.abs(cwDrag.omega));
+      if(nowT - cwDrag.lastStepT < MIN_STEP_INTERVAL_MS){
+        // 距上一格不足 28ms：原样累积小数余角（绝不裁掉余角导致慢转死锁），仅对超大突发做整格取模防积压
+        if(Math.abs(cwDrag.acc) > Math.PI) cwDrag.acc %= stepRad;
+        return;
+      }
       let n = 0;
-      while(Math.abs(cwDrag.acc) >= STEP_RAD && n < 4){
+      while(Math.abs(cwDrag.acc) >= stepRad && n < MAX_STEPS_PER_MOVE){
         const s = cwDrag.acc > 0 ? 1 : -1;
-        cwDrag.acc -= s * STEP_RAD;
         cwWheelStep(s);
+        cwDrag.acc -= s * stepRad;
         n++;
       }
+      cwDrag.lastStepT = nowT;
+      // 小数余角（<1格）完整保留给下一次慢转累积；只有走完1格后仍残留整格以上才取模饱和（丢弃多格backlog，绝不把余角裁到卡死）
+      if(Math.abs(cwDrag.acc) >= stepRad) cwDrag.acc %= stepRad;
     });
     const endDrag = e => {
       if(!cwDrag || (e && e.pointerId != null && e.pointerId !== cwDrag.id)) return;
@@ -4907,23 +5216,40 @@ else setTimeout(prefetchHot, 600);
       cwDrag = null;
       if(d.btnEl) d.btnEl.classList.remove('pressing');
       wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
+      wheelEl.classList.remove('cwTouching');
+      cwTouchGlowMove(e, null, false);
       if(e && e.type === 'pointerup'){
         if(d.moved){
           cwSuppressClickUntil = performance.now() + 450;
-        } else if(d.btnEl){
-          let still = true;
-          if(typeof e.clientX === 'number' || typeof e.clientY === 'number'){
-            const hit = document.elementFromPoint(e.clientX, e.clientY);
-            still = !!(hit && hit.closest && hit.closest('[data-cwbtn]') === d.btnEl);
+          cwMaybeStartInertia(d, e);
+        } else {
+          cwSettleDial();
+          if(d.btnEl){
+            let still = true;
+            if(typeof e.clientX === 'number' || typeof e.clientY === 'number'){
+              const hit = document.elementFromPoint(e.clientX, e.clientY);
+              still = !!(hit && hit.closest && hit.closest('[data-cwbtn]') === d.btnEl);
+            }
+            cwSuppressClickUntil = performance.now() + 450;
+            if(still) cwButtonAction(d.btnEl.dataset.cwbtn);
           }
-          cwSuppressClickUntil = performance.now() + 450;
-          if(still) cwButtonAction(d.btnEl.dataset.cwbtn);
         }
+      } else {
+        // pointercancel：系统打断，绝不触发按键也不启动惯性
+        cwInertia = null;
+        cwSettleDial();
       }
     };
     wheelEl.addEventListener('pointerup', endDrag);
     wheelEl.addEventListener('pointercancel', endDrag);
-    wheelEl.addEventListener('lostpointercapture', () => { if(cwDrag){ cwDrag = null; wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing')); } });
+    wheelEl.addEventListener('lostpointercapture', () => {
+      if(cwDrag){
+        cwDrag = null;
+        wheelEl.querySelectorAll('.pressing').forEach(el => el.classList.remove('pressing'));
+        wheelEl.classList.remove('cwTouching');
+        wheelEl.style.setProperty('--tgo', '0');
+      }
+    });
 
     listBoxEl.addEventListener('click', e => {
       const empty = e.target.closest('.cwEmpty[data-emptyact="retry"]');
@@ -4934,10 +5260,17 @@ else setTimeout(prefetchHot, 600);
       if(!Number.isInteger(idx) || !cwItems[idx]) return;
       cwEnsureAudio();
       if(cwView.sel !== idx){ cwView.sel = idx; cwRenderList(false); }
-      cwClick(); cwHaptic(8);
+      cwClick(); cwHaptic('tap');
       cwConfirmCurrentItem();
     });
     listBoxEl.addEventListener('scroll', onCwListScroll, { passive: true });
+    const onListUserTakeover = () => { cwInertia = null; cwScrollAnim = null; };
+    listBoxEl.addEventListener('pointerdown', onListUserTakeover, { passive: true });
+    listBoxEl.addEventListener('touchstart', onListUserTakeover, { passive: true });
+    listBoxEl.addEventListener('wheel', onListUserTakeover, { passive: true });
+    window.addEventListener('blur', () => {
+      if(document.body.classList.contains('cw-on')) cwResetWheelFeel();
+    });
 
     $('cwBarBack').addEventListener('click', e => { e.stopPropagation(); cwMenu(); });
     $('cwInfoBody').addEventListener('click', e => {
@@ -4972,8 +5305,8 @@ else setTimeout(prefetchHot, 600);
       if(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
       if($('sheet') && $('sheet').classList.contains('on')) return;
       let handled = true;
-      if(e.key === 'ArrowUp') cwWheelStep(-1);
-      else if(e.key === 'ArrowDown') cwWheelStep(1);
+      if(e.key === 'ArrowUp'){ cwInertia = null; cwWheelStep(-1); }
+      else if(e.key === 'ArrowDown'){ cwInertia = null; cwWheelStep(1); }
       else if(e.key === 'ArrowLeft') cwButtonAction('prev');
       else if(e.key === 'ArrowRight') cwButtonAction('next');
       else if(e.key === 'Enter' || e.code === 'NumpadEnter') cwButtonAction('center');
@@ -4989,6 +5322,7 @@ else setTimeout(prefetchHot, 600);
     document.addEventListener('visibilitychange', () => {
       if(document.visibilityState === 'hidden'){
         cwCleanupAnim();
+        cwResetWheelFeel();
         cwStopLoop();
         if(cwAudioCtx && cwAudioCtx.state === 'running') cwAudioCtx.suspend().catch(() => {});
         return;
@@ -5036,7 +5370,7 @@ else setTimeout(prefetchHot, 600);
       const cwWrappedStep = function(delta, opts){
         if(cwVisuallyOn()){
           if(!Array.isArray(queue) || !queue.length) return;
-          if(opts && opts.haptic){ try { haptic(6); } catch(e){} }
+          if(opts && opts.haptic){ cwHaptic('tap'); }
           stepNow(delta);
           return;
         }
@@ -5054,6 +5388,23 @@ else setTimeout(prefetchHot, 600);
       };
       cwWrappedLyricLoopActive.__cwWrapped = true;
       window.lyricLoopActive = cwWrappedLyricLoopActive;
+    }
+    // 3) 全局 haptic：CW 可视期间内嵌公共入口（如 #playBtn.click() 内部的 haptic(6)）统一收口到受 CW 震动开关控制的原生触感桥，
+    //    并在 CW 内不碰 navigator.vibrate；非 CW（普通模式）原封不动走原实现，普通模式行为零改动
+    if(typeof window.haptic === 'function' && !window.haptic.__cwWrapped){
+      const origHaptic = window.haptic;
+      const cwWrappedHaptic = function(ms){
+        if(cwVisuallyOn()){
+          const v = Number(ms) || 0;
+          if(v >= 20) cwHaptic('confirm');
+          else if(v >= 6) cwHaptic('tap');
+          else cwHaptic('tick');
+          return false;
+        }
+        return origHaptic.apply(this, arguments);
+      };
+      cwWrappedHaptic.__cwWrapped = true;
+      window.haptic = cwWrappedHaptic;
     }
   }
 

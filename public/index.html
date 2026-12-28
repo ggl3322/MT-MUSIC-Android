@@ -723,9 +723,9 @@ body.cw-on:not(.cw-suspend) #cwRoot{display:flex}
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.2
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.5
       </div>
-      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.2</span></div><div class="arr">›</div></div>
+      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.5</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
     </div>
     <div id="qrBox" style="display:none;text-align:center;margin-top:28px">
@@ -1061,7 +1061,7 @@ async function keepAlive(){
   }
 }
 keepAlive();
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.3.5';
 // 应用内更新检查：各端只看各端新仓库（旧统一仓库 MT-MUSIC 与旧 v* 标签不再使用）
 const UPDATE_REPOS = { android: 'ggl3322/MT-MUSIC-Android', ios: 'ggl3322/MT-MUSIC-iOS', windows: 'ggl3322/MT-MUSIC-Windows' };
 // 下载线路：国内加速优先；GitHub 原站放最后。下载交给系统浏览器，App 内不再跳 GitHub 错误页
@@ -3658,12 +3658,13 @@ $('rowSettings').onclick = () => { showPage('settings'); refreshAccountState(); 
 $('settingsBack').onclick = () => showPage('mine');
 function paintAccount(data){
   if(data?.loggedIn){ $('accountState').textContent = '已登录：' + data.nickname; $('loginBtnText').textContent = '重新扫码登录'; }
-  else { $('accountState').textContent = '未登录，歌单无法同步'; }
+  else { $('accountState').textContent = '未登录，歌单无法同步'; $('loginBtnText').textContent = '扫码登录'; }
 }
 async function refreshAccountState(){
   if(playlistsData) paintAccount(playlistsData);
+  const gen = plCacheGen;
   const data = await api('/api/playlists').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  if(!data || gen !== plCacheGen) return; // 代次失效：旧响应不写回，防旧账号快照复活
   paintAccount(data);
   if(data.loggedIn){ playlistsData = data; playlistsAt = Date.now(); lsSet('mt-cache-playlists', data); rememberLikedId(data); paintPlaylistCounts(data); }
 }

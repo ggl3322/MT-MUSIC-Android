@@ -179,6 +179,13 @@ class MtMediaService : Service() {
   private var artBitmap: Bitmap? = null
   private var artVersion = 0
   private var lastMetadataStamp = ""
+  private var lastNotifStamp = ""
+  // PlaybackState 去重锚点：系统按 (pos, speed, elapsedRealtime) 外推位置，稳态无需每 4s 重设
+  private var lastPbPlaying = false
+  private var lastPbSpeed = 0f
+  private var lastPbPosMs = -1L
+  private var lastPbElapsed = 0L
+  private var lastPbTrackKey = ""
   private val artCache = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
   private val coverExecutor = Executors.newSingleThreadExecutor()
 
@@ -470,7 +477,7 @@ class MtMediaService : Service() {
       handler.removeCallbacks(downgradeRunnable)
       handler.removeCallbacks(focusHoldTimeoutRunnable)
       if (!prevPlaying) sendToJs("unduck", 0.0)
-      val fgOk = enterForeground()
+      val fgOk = if (isInForeground) true else enterForeground() // 已在前台则不重复 startForeground（稳态 4s sync 省通知重建）；通知更新由下方 refreshNotification 去重处理
       acquireWakeLock()
       if (!fgOk) startFgRetryChain() else { handler.removeCallbacks(fgRetryRunnable); fgRetryCount = 0 }
     } else {
@@ -688,7 +695,22 @@ class MtMediaService : Service() {
 
   private fun refreshMediaSession() {
     try {
-      mediaSession.setPlaybackState(buildPlaybackState())
+      // PlaybackState 去重：系统按 (pos, speed, elapsedRealtime) 自行外推进度，稳态每 4s 的 sync 不必重设。
+      // 仅在 播放/暂停切换、倍速变化、切歌、或位置跳变（seek/纠错 >1.5s）时才更新，减少 Binder 与锁屏刷新开销。
+      val now = SystemClock.elapsedRealtime()
+      val effSpeed = if (state.playing) state.rate else 0f
+      val trackKey = "${state.title}|${state.cover}|${state.durationMs}"
+      val expectedPos = if (lastPbPlaying && lastPbPosMs >= 0L) lastPbPosMs + ((now - lastPbElapsed) * lastPbSpeed).toLong() else lastPbPosMs
+      val posJump = kotlin.math.abs(state.positionMs.coerceAtLeast(0L) - expectedPos)
+      val needPb = lastPbPosMs < 0L || state.playing != lastPbPlaying || effSpeed != lastPbSpeed || trackKey != lastPbTrackKey || posJump > 1500L
+      if (needPb) {
+        mediaSession.setPlaybackState(buildPlaybackState())
+        lastPbPlaying = state.playing
+        lastPbSpeed = effSpeed
+        lastPbPosMs = state.positionMs.coerceAtLeast(0L)
+        lastPbElapsed = now
+        lastPbTrackKey = trackKey
+      }
       val curArt = if (artBitmap != null && artBitmapUrl == state.cover) artBitmap else null
       val stamp = "${state.title}|${state.artist}|${state.album}|${state.cover}|${state.durationMs}|${artVersion}"
       if (stamp != lastMetadataStamp) {
@@ -789,6 +811,13 @@ class MtMediaService : Service() {
 
   private fun refreshNotification() {
     try {
+      // 通知内容戳去重：标题/歌手/专辑/封面/播放态/ongoing/封面版本 均未变时不重复 notify，
+      // 消除稳态每 4s sync 的通知重建（PendingIntent/MediaStyle/Action 重建 + notify 的 CPU 与电量开销）。
+      val artShown = artBitmap != null && artBitmapUrl == state.cover
+      val ongoing = state.playing || isInForeground
+      val stamp = "${state.title}|${state.artist}|${state.album}|${state.cover}|${state.playing}|${ongoing}|${if (artShown) artVersion else -1}"
+      if (stamp == lastNotifStamp) return
+      lastNotifStamp = stamp
       notificationManager?.notify(NOTIF_ID, buildNotification())
     } catch (_: Throwable) {}
   }

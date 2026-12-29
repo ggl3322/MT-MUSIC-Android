@@ -85,7 +85,7 @@ body.sheet-open #app{transform:scale(.935);border-radius:42px;background:rgba(10
 #songMeta .mlink:active{background:rgba(255,255,255,.22)}
 #songMeta .msep{color:var(--label3);white-space:pre}
 .swapin{animation:swapin .38s var(--spring-soft)}
-@keyframes swapin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes swapin{from{opacity:1;transform:translateY(6px)}to{opacity:1;transform:none}} /* 不再从 opacity:0 起步：切歌落位时标题/歌手与封面同帧可见 */
 .mini{display:flex;align-items:center;gap:14px;text-align:left;width:100%}
 .mini img{width:58px;height:58px;border-radius:14px;object-fit:cover;cursor:pointer;flex:none;transition:transform .42s var(--spring)}
 .mini img:active{transform:scale(.94)}
@@ -490,6 +490,7 @@ html.ios .dock::after,html.ios .tabs::after,html.ios .iconbtn::after,html.ios .s
 /* 1) will-change 不再常驻：只在动画/拖动期间由 JS 加 .wc（或状态类）临时提升，结束即移除 */
 html.android #bg,html.android #bg2,html.android #coverPeek,html.android .swTile,html.android #lyrics p,html.android #dockHeart,html.android #dockMode,html.android .tabPill,html.android #sheet,html.android #updateBanner{will-change:auto}
 html.android #bg,html.android #bg2{transform:scale(1.15)}
+html.android #bg2{background-color:transparent} /* 淡入层不铺深色底：#bg2 首次提升合成层、64px 模糊层还没栅格化完时透出旧背景而非 #141014，避免切歌闪黑 */
 html.android .wc{will-change:transform,opacity}
 html.android #bg.wc,html.android #bg2.wc{will-change:opacity}
 html.android #coverBox.swiping,html.android #playBtn.lifting,html.android #dockHeart.armed,html.android #dockHeart.pop,html.android #dockMode.armed,html.android #dockMode.pop,html.android .btn.play.pulse,html.android #sheet.dragging,html.android #updateBanner.dragging{will-change:transform,opacity}
@@ -723,9 +724,9 @@ body.cw-on:not(.cw-suspend) #cwRoot{display:flex}
       <div class="mrow" id="aboutRow"><div class="t"><b>关于</b><span>MT Music · By：hlll</span></div><div class="arr">›</div></div>
       <div id="aboutBox" style="display:none">
         MT Music<br>作者：hlll<br>自研音乐播放器，玻璃封面页，点封面看歌词。<br>
-        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.5
+        仓库：github.com/ggl3322/MT-MUSIC-Android<br>版本：0.3.6
       </div>
-      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.5</span></div><div class="arr">›</div></div>
+      <div class="mrow" id="updateRow"><div class="t"><b>检查更新</b><span id="updateState">当前版本 0.3.6</span></div><div class="arr">›</div></div>
       <div class="mrow" id="loginRow"><div class="t"><b id="loginBtnText">扫码登录</b><span>用网易云 App 扫一扫，同步我喜欢的音乐和歌单</span></div><div class="arr">›</div></div>
     </div>
     <div id="qrBox" style="display:none;text-align:center;margin-top:28px">
@@ -1061,7 +1062,7 @@ async function keepAlive(){
   }
 }
 keepAlive();
-const APP_VERSION = '0.3.5';
+const APP_VERSION = '0.3.6';
 // 应用内更新检查：各端只看各端新仓库（旧统一仓库 MT-MUSIC 与旧 v* 标签不再使用）
 const UPDATE_REPOS = { android: 'ggl3322/MT-MUSIC-Android', ios: 'ggl3322/MT-MUSIC-iOS', windows: 'ggl3322/MT-MUSIC-Windows' };
 // 下载线路：国内加速优先；GitHub 原站放最后。下载交给系统浏览器，App 内不再跳 GitHub 错误页
@@ -1307,7 +1308,7 @@ $('listBack').onclick = () => showPage(listBackPage || 'mine');
 // 背景 = 当前封面 160px 图源 + CSS 居中模糊（Android 固定 160px；不用 canvas filter）
 // 两层叠放：#bg 永远放已落位的当前背景，#bg2 只做交叉淡入（新图淡入并轻微放大落位）
 const bgEl = $('bg'), bgEl2 = $('bg2');
-let bgSeq = 0, lastBgCover = '', bgAnim = null;
+let bgSeq = 0, lastBgCover = '', bgAnim = null, bgReveal = 0;
 // 先预加载新封面，加载完再换背景：切歌不闪空白底色，快速切歌只认最后一次；opts.delay/dur 用于切歌动画对齐
 function setBg(cover, opts){
   if(IS_ANDROID && document.visibilityState === 'hidden'){ lastBgCover = ''; return; } // 后台不加载/不重绘背景
@@ -1317,6 +1318,7 @@ function setBg(cover, opts){
   const seq = ++bgSeq;
   const o = opts || {};
   if(bgAnim){ try{ bgAnim.cancel(); }catch{} bgAnim = null; }
+  clearTimeout(bgReveal); bgReveal = 0;
   wcOff(bgEl2);
   bgEl2.style.opacity = '0';
   if(!url){ bgEl.style.backgroundImage = 'none'; return; }
@@ -1332,28 +1334,41 @@ function setBg(cover, opts){
     let a;
     if(IS_ANDROID){
       // Android：模糊层保持静态（transform:scale(1.15) 不动），只做 opacity 交叉淡入，避免每帧重算 64px 模糊
-      bgEl2.style.opacity = '0';
+      // 先以 2% 极低不透明度把新层提升为合成层并挂两帧，让 64px 模糊层在肉眼不可见时就开始栅格化，再开始淡入（避免新层未栅格化先露深色底闪黑）
+      bgEl2.style.opacity = '0.02';
       wcOn(bgEl2);
-      try{
-        a = bgEl2.animate(
-          [{ opacity: 0 }, { opacity: 1 }],
-          { duration: o.dur || 700, delay: o.delay || 0, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' }
-        );
-      }catch{
-        wcOff(bgEl2);
-        bgEl.style.backgroundImage = `url("${url}")`;
-        return;
-      }
-      bgAnim = a;
-      a.onfinish = () => {
-        if(bgAnim !== a) return;
-        bgAnim = null;
-        if(seq !== bgSeq){ wcOff(bgEl2); return; }
-        bgEl.style.backgroundImage = `url("${url}")`;
-        bgEl2.style.opacity = '0';
-        wcOff(bgEl2);
-        try{ a.cancel(); }catch{}
+      const startFade = () => {
+        if(seq !== bgSeq) return;
+        try{
+          a = bgEl2.animate(
+            [{ opacity: 0.02 }, { opacity: 1 }],
+            { duration: o.dur || 700, delay: o.delay || 0, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' }
+          );
+        }catch{
+          wcOff(bgEl2);
+          bgEl2.style.opacity = '0';
+          bgEl.style.backgroundImage = `url("${url}")`;
+          return;
+        }
+        bgAnim = a;
+        a.onfinish = () => {
+          if(bgAnim !== a) return;
+          bgAnim = null;
+          if(seq !== bgSeq){ wcOff(bgEl2); return; }
+          // 交叉淡入完成：先把同图铺到 #bg；#bg2 继续以 0.999 盖一小会儿（不完全遮挡，合成器才会把 #bg 的新 64px 模糊层在背后栅格化完），再收掉 #bg2，避免暗色空帧
+          bgEl.style.backgroundImage = `url("${url}")`;
+          bgEl2.style.opacity = '0.999';
+          try{ a.cancel(); }catch{}
+          clearTimeout(bgReveal);
+          bgReveal = setTimeout(() => {
+            bgReveal = 0;
+            if(seq !== bgSeq) return;
+            bgEl2.style.opacity = '0';
+            wcOff(bgEl2);
+          }, 200);
+        };
       };
+      requestAnimationFrame(() => requestAnimationFrame(startFade));
       return;
     }
     bgEl2.style.transform = 'scale(1.2)';
@@ -1776,7 +1791,7 @@ var SWITCH = (() => {
         eGrow = cubic(.32,1.18,.32,1), eFade = cubic(.4,0,.8,.35);
   let anim = null, preTimer = 0, preloadImgs = [];
 
-  // 背景错峰：缩小 + 横移阶段旧背景不动；放大归位阶段才交叉淡入新背景，落位时换完
+  // 背景错峰：缩小阶段旧背景不动；滑轨切换（330ms）起交叉淡入新背景，640ms 在目标歌放大落位前换完，避免背景与封面/meta 落位抢帧
   function preloadBg(cover){
     const url = cover ? imgUrl(cover, PLATFORM === 'android' ? 160 : 800) : '';
     if(!url) return;
@@ -1869,7 +1884,7 @@ var SWITCH = (() => {
     if(targetSong){
       const cover = targetSong.cover ? String(targetSong.cover).replace(/^http:\/\//, 'https://') : '';
       setCoverInstant(cover, mainCoverSize());
-      if(!a.bgStarted){ a.bgStarted = true; setBg(cover, { dur: T.grow }); }
+      if(!a.bgStarted){ a.bgStarted = true; setBg(cover, { dur: T.bg }); }
     }
     cleanup(a);
     a.info.done();
@@ -1928,10 +1943,10 @@ var SWITCH = (() => {
     a.raf = requestAnimationFrame(function tick(now){
       if(anim !== a) return;
       const t = now - a.start;
-      if(t >= T.grow0 && !a.bgStarted){
+      if(t >= T.bg0 && !a.bgStarted){
         a.bgStarted = true;
         const ts = queue[a.info.targetIdx];
-        if(ts) setBg(ts.cover, { dur: T.grow });
+        if(ts) setBg(ts.cover, { dur: T.bg });
       }
       if(t >= T.total){ a.raf = 0; finish(); return; }
       render(a, t);
@@ -2965,6 +2980,7 @@ function enterBackgroundRelease(){
   document.documentElement.classList.add('app-hidden'); // 去掉滤镜/backdrop/合成层提升
   // 1) 背景双层：取消交叉淡入并清空图片（回前台按当前封面重建）
   if(bgAnim){ try{ bgAnim.cancel(); }catch{} bgAnim = null; }
+  clearTimeout(bgReveal); bgReveal = 0;
   bgSeq++;
   wcOff(bgEl2);
   bgEl2.style.opacity = '0';

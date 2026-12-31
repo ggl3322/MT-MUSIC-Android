@@ -1,6 +1,6 @@
 [package]
 name = "mt-music"
-version = "0.3.6"
+version = "0.3.7-lite"
 edition = "2021"
 
 [lib]
